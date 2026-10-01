@@ -1,6 +1,7 @@
 # Terminal rendering spike
 
-**Status: spike not started. No production code has changed.**
+**Status: the logic cleanup this spike depended on has landed. The renderer
+decision has not been made. No renderer code has been written.**
 
 The terminal display is a hand-rolled DOM appender in `static/js/`. It is the
 weakest part of the site and the part with the least external constraint on it.
@@ -11,8 +12,17 @@ Two things point at the same fix:
 2. The site wants a **better retro display**, and the DOM is not a good
    substrate for one.
 
-This document scopes the spike that decides both. It is written to be time-boxed
-and to end in a written recommendation, not an open-ended reimplementation.
+Goal 1 is now largely achieved for the shell's logic — see "The parallel
+cleanup" below. What remains is the display itself, which is what this document
+decides.
+
+The cleanup landed first on purpose. A renderer cannot be chosen sensibly while
+the terminal and the static site disagree about text, and the boundary between
+JavaScript and Rust has to be settled before "less JS, more WASM" means anything
+about the renderer. That is now settled; this scopes what is left.
+
+The spike is time-boxed and expected to end in a written recommendation, not an
+open-ended reimplementation.
 
 ---
 
@@ -24,7 +34,7 @@ and to end in a written recommendation, not an open-ended reimplementation.
 - No cell grid, so cursor addressing, selection, and scrolling are all
   approximated over flow layout rather than modelled.
 - `innerHTML` on shell output, which is the reason the BBS rows carry CSS class
-  names in their `lineType` and the art fetches HTML-escapes before printing.
+  names in their `lineType` and the art fetches HTML-escape before printing.
 - Text features implemented twice — once here, once in the static site — and
   the two drift.
 
@@ -118,28 +128,45 @@ failed on the thing it was for.
 
 ---
 
-## The parallel cleanup, which is not optional
+## The parallel cleanup — done, and it is now the rule
 
-Independently of which renderer wins, the duplicated logic in `static/js/` should
-move next to the kernel that already owns the data. This is not blocked on the
-spike and is worth doing regardless of the rendering decision:
+This was written as a list of things worth doing regardless of which renderer
+wins. That work has landed; this section is now the standing rule.
 
-- `resolvePath` and the virtual filesystem rebuilt in `terminal.js` duplicate
-  `fs.rs` and `completer.rs`. The JS copies are the ones that drift.
-- Command history is an array in `system.js` plus index arithmetic in
-  `listeners.js`; it belongs in `SystemState`.
-- Tab completion computes matches in Rust and then decides in JavaScript what to
-  do with them. The decision — single match, common prefix, or list — is the
-  part worth testing, so it should sit with the matcher.
-- `commands.js` carries a second copy of the command table and a second content
-  fetch path. `cat` already does the fetch in Rust.
-- `ansi` and `matrix` are implemented in JavaScript and reached from Rust by
-  emitting an instruction string back to JavaScript to re-enter. That round trip
-  should just be a Rust command.
+**JavaScript owns the DOM, the canvas, and event plumbing. Rust owns everything
+that decides something.** If a line of JavaScript can be described as "if the
+state is X then do Y", it is in the wrong language.
 
-The boundary to aim for: **JavaScript owns the DOM, the canvas, and event
-plumbing. Rust owns everything that decides something.** If a line of JavaScript
-can be described as "if the state is X then do Y", it is in the wrong language.
+What moved, and why it mattered:
+
+- `resolvePath` and the virtual filesystem rebuilt in `terminal.js` duplicated
+  `fs.rs` and `completer.rs`. Three derivations of the same tree, and the
+  JavaScript one is what the completer consulted. There is one now, in `fs.rs`.
+- Command history was an array in `system.js` plus index arithmetic in
+  `listeners.js`, so the shell did not remember what it had run. It is in
+  `SystemState` now.
+- Tab completion computed matches in Rust and decided in JavaScript. The
+  decision — single match, shared prefix, or listing — is the part worth
+  testing, so it sits with the matcher in `completer.rs`, behind `complete()`
+  and `suggest()`.
+- `commands.js` carried a second command table and a second content fetch path.
+  `cat` already did the fetch in Rust.
+- `ansi` and `matrix` were JavaScript, reached by Rust emitting an instruction
+  string back to JavaScript to re-enter. They are Rust commands now. The only
+  `internalInstruction` values left are things a browser alone can do: open a
+  URL, blank the window.
+
+**Two bugs the cleanup exposed**, both of which were live in production and both
+of which only surfaced because the behaviour was finally exercised:
+
+- Tab completion had never worked. `handleAutocomplete` was written and never
+  called from a key handler. Both halves existed; nothing joined them.
+- The standalone `/terminal` page never ran at all: `terminal-page.js` declared
+  the same function twice, which is a `SyntaxError` in a module.
+
+Neither was found by reading the code. The lesson worth carrying into the
+renderer spike is that the display layer has the same property, and that
+`make test`'s browser half is what catches it.
 
 ---
 

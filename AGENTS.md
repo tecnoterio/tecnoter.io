@@ -15,7 +15,7 @@ site is built by Zola.
 ├── templates/          # Zola / Tera templates
 ├── static/             # js, css, fonts. WASM is built into static/js/wasm
 ├── scripts/zola/       # index.json generation + parity check
-├── tests/golden/       # committed JSON reference (see "Parity")
+├── tests/              # kernel smoke test + golden JSON reference
 ├── zola.toml
 └── Makefile
 ```
@@ -28,7 +28,98 @@ make serve          # dev server on http://127.0.0.1:1111
 make dev            # dev server + WASM rebuild on change
 make build-wasm     # Rust -> WASM into static/js/wasm
 make accept-content # after an intentional content edit, see "Parity"
+make shell          # the same kernel, on your terminal
+make test           # Rust unit tests + the kernel smoke test in a browser
 ```
+
+## Two front doors, one kernel
+
+`shell_wasm` is a library. The browser reaches it through the `#[wasm_bindgen]`
+exports in `lib.rs`; your terminal reaches the same modules through
+`src/bin/tt.rs`. `make shell` runs it, or `tt "ls -l /pages"` for one command.
+
+The binary is deliberately thin — it loads `public/index.json`, calls
+`shell::process_input`, prints what comes back. A behaviour that exists only in
+`tt` is a behaviour the site does not have, which is the whole reason for
+running it.
+
+What keeps both working is that the kernel never touches the browser directly.
+Three seams, all in their own module, and nothing else in the crate may reach
+past them:
+
+| Module | Web | Command line |
+|---|---|---|
+| `rng.rs` | `Math.random` | seeded xorshift from the clock |
+| `clock.rs` | `js_sys::Date` | civil-from-days, formatted in UTC |
+| `ui.rs` | `window.terminalUI.print` | stdout |
+| `http.rs` | `fetch` | reads the built site from disk |
+| `storage.rs` | `localStorage` | `.tt-files/` |
+
+`ui::emit` is also where HTML entities are decoded. The generated JSON holds
+`&rsquo;` and `&amp;` because the converter reproduces an older plain-text format,
+and decoding belongs on the way out rather than in `process_input` — `cat` and
+`bat` render from a fetch callback, which never passes through the return value.
+Do not add a second decoding pass; decoding is lossy for doubly-encoded text. The
+real fix is upstream, in `scripts/zola/build-index-json.py`.
+
+## The command table
+
+`shell_wasm/src/registry.rs` is the only place a command is listed. `help`,
+`man`, completion and the "command not found" suggestion all read it. It used to
+be written out four times and they disagreed — `help` advertised `stats`, which
+nothing routed. When adding a command, add it there **and** add the dispatch arm;
+a test fails if the completer and the table get out of step.
+
+## Output is text
+
+The kernel emits `WasmLine { text, line_type }` and never markup. The display
+writes with `textContent`. Both halves matter: a line containing `<` used to
+disappear because the display used `innerHTML`, and a remote ANSI art file was
+being handed markup. Styling belongs in `static/css/terminal.css`, keyed on the
+line type (`md-heading`, `md-list`, `ansi-art`, `cowsay`).
+
+## Content has two projections
+
+- `cat` reads `public/<section>/<slug>/index.json` — plain text, what the site has
+  always shown.
+- `bat` reads `public/<section>/<slug>/index.md` — the original Markdown, emitted
+  by the same script. `check-parity.py` only inspects `index.json`, so these are
+  invisible to the content gate.
+
+Two contracts matter when adding to these. **`http::get_text` must call its
+callbacks late**, never inline: `cat` returns "Reading X..." and the callback
+prints the body, so an inline callback prints them the wrong way round.
+**Pacing is not the kernel's job** — the browser ticks `matrix` on a timer, and
+`tt` drains the counter instead. The kernel decides *how many*; each front door
+decides *when*.
+
+## The JS/Rust boundary
+
+**JavaScript owns the DOM, the canvas, and event plumbing. Rust owns everything
+that decides something.** If a line of JavaScript reads "if the state is X then
+do Y", it is in the wrong language and belongs in the shell.
+
+This was not the original design. `static/js/` carried a second copy of path
+resolution, the virtual filesystem, command history, the completion decision, the
+command table, and the content fetch, all of which the kernel already had. Three
+implementations of the directory tree could disagree, and the copies that
+disagreed were the JS ones. `docs/terminal-rendering-spike.md` records why, and
+what the same rule implies for the renderer that is being evaluated.
+
+Concretely, when touching the shell:
+
+- Directory contents come from `shell_wasm/src/fs.rs`, derived from
+  `SystemState`. Do not build a filesystem in JS.
+- A command that needs to emit a line implements it in
+  `shell_wasm/src/commands/`. Rust reaching back into JS to re-enter a JS
+  implementation via an `internalInstruction` string is the smell to look for;
+  the only instructions that remain are things a browser alone can do (open a
+  URL, blank the window).
+- `state` in `system.js` is a mirror of `SystemState`. The kernel returns state
+  and `syncState` copies it back — a new field must be added on both sides or it
+  silently disappears on the next round trip.
+- Completion and inline suggestions are two real exports, `complete()` and
+  `suggest()`. The display applies the result; it does not choose it.
 
 ## Rules
 
@@ -42,6 +133,11 @@ make accept-content # after an intentional content edit, see "Parity"
   built-in `group` filter, so the field silently evaluates to nothing. Zola's nav
   comes from `[extra].nav` in `zola.toml` instead.
 - **Content uses TOML front matter** (`+++`), not YAML.
+- **Test the kernel in a browser, not just with `cargo test`.** The kernel is
+  WebAssembly, so `cargo test` cannot exercise anything that touches the DOM or
+  `js_sys` — including `matrix`, which draws its characters from
+  `Math::random`. `make test` runs both; the browser half is what would have
+  caught the completion and history bugs described in the changelog.
 
 ## The terminal's data feed
 
@@ -101,6 +197,25 @@ prose did not change, the converter probably regressed.
 2. Register it in `shell_wasm/src/shell.rs`
 3. `cd shell_wasm && cargo build` to check
 4. `make build-wasm` to get it into the browser
+5. `make test` — a command that needs the network or a timer has to be checked
+   in the browser half, because `cargo test` cannot reach either
+
+## Testing
+
+`make test` is two halves:
+
+- `cargo test` — pure logic: path resolution, the filesystem, completion,
+  escaping, history walking. 31 tests.
+- `tests/kernel-smoke.html` driven by `tests/run-kernel-smoke.py` — the same
+  kernel loaded in headless chromium, with no terminal UI attached, so it can
+  check anything that needs a real `window`. The kernel is stateless: it takes
+  state in and returns it out, and the test page feeds the result back the way
+  `syncState` does, so stateful commands (matrix counting down, history walking)
+  can be tested.
+
+Exit codes are load-bearing: 0 pass, 1 a genuine failure, 127 no browser found.
+`make test-kernel` skips only on 127, so a missing chromium never hides a broken
+kernel.
 
 ## Layout
 
@@ -113,5 +228,6 @@ page. Mode switching happens in `static/js/system.js` via `state.systemMode`.
 
 `docs/hugo-to-zola-migration.md` records the Zola port: what Tera and Hugo
 disagree about, and the traps. `docs/architecture.md` covers the terminal
-internals. `docs/fixes-summary.md` and `docs/development.md` are historical -
-their file paths predate the migration.
+internals. `docs/terminal-rendering-spike.md` covers the display layer and the
+JS/Rust boundary above. `docs/fixes-summary.md` and `docs/development.md` are
+historical - their file paths predate the migration.

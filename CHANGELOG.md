@@ -7,6 +7,255 @@ the dates work landed, not releases.
 
 ---
 
+## Unreleased — The shell moved into the kernel
+
+**Status: done. Verified by 31 Rust tests and 31 browser tests.**
+
+The terminal had two implementations of the same behaviour: the Rust shell that
+decides what a command does, and a JavaScript layer that decided the rest. Path
+resolution, the virtual filesystem, command history, tab completion, the command
+table, `matrix`, `ansi` and the content fetch all existed on both sides, and
+nothing stopped them from disagreeing. This puts the second set in the kernel.
+
+The rule now in force: **JavaScript owns the DOM, the canvas and event plumbing;
+Rust owns everything that decides something.** If a line of JavaScript reads "if
+the state is X then do Y", it is in the wrong language.
+
+`static/js/` went from 1357 to 1185 lines, and `ansi.js` is gone entirely. The
+Rust side grew by more than the JavaScript shrank, most of it tests: the kernel
+had no unit tests for any of the logic that was duplicated into JS.
+
+### What moved, and why it mattered
+
+- **The virtual filesystem is now derived, not built.** `terminal.js` rebuilt a
+  tree of posts, pages, tags and categories from `index.json` on every load, and
+  `fs.rs` and `completer.rs` each re-derived their own version. Three copies,
+  and the JavaScript one is what the completer consulted. There is now one
+  implementation, in `fs.rs`, and `ls`, `cd` and completion all read it.
+- **Completion is a decision, and decisions belong in the kernel.** Rust found
+  the candidates and JavaScript decided what to do with them — that a match is a
+  directory and wants a slash, that several matches share a prefix and want to be
+  extended, that a second Tab should list them. Two real exports, `complete()`
+  and `suggest()`, now answer both questions; the display just applies the
+  result.
+- **Command history is state.** It was an array in `system.js` plus index
+  arithmetic in `listeners.js`, so the shell did not remember what it had run.
+  It is in `SystemState` now, and survives a reload because the display mirrors
+  it to `localStorage` on the way through.
+- **`matrix` and `ansi` are Rust commands.** Both were implemented in
+  JavaScript and reached by Rust emitting an instruction string back to
+  JavaScript to re-enter. The kernel now generates the rain and holds the count,
+  so it decides when the run is over; the display only paces the ticks. `ansi`
+  fetches, strips escapes and escapes HTML in the kernel, where the escaping
+  actually has to happen — the art comes from a remote host and the display
+  prints through `innerHTML`.
+- **One fetch implementation.** `cat`, `curl` and `ansi` each carried their own
+  copy of the request and error handling, which is how their error messages
+  drifted apart. They share `http.rs` now.
+
+### The kernel runs on a terminal now
+
+`make shell` — or `tt "ls -l /pages"` for a single command, or
+`echo "ls /" | tt` for a script. It is the same crate as the browser build, with
+the browser's front door compiled out, and it is deliberately thin: it loads the
+same `public/index.json` the site ships, calls the same `process_input`, and
+prints what comes back. A behaviour that existed only there would be a behaviour
+the site did not have, which is the reason for running it.
+
+Getting there meant removing the last of the browser from the kernel's logic.
+`fortune` and `matrix` drew their randomness from `Math.random`, and `date` read
+`js_sys::Date` — all of which compile everywhere and do nothing off the web, so
+the kernel could not have been run natively at all. Randomness and the clock are
+now behind `rng.rs` and `clock.rs`, which pick a backend per target. The WASM
+exports, the display, the debug logging and the fetch each have one too.
+
+Three things came out of running it:
+
+- **`cat` printed its error before "Reading X..."**. The browser's `fetch` calls
+  back on a later turn of the event loop; the command-line path called straight
+  away, inverting the order. It now defers on a thread, because the contract
+  every caller is written against is *return first, report later*.
+- **`matrix` printed nothing**. The rain is driven a tick at a time, because the
+  browser display paces it, and there is no such driver in a terminal. `tt`
+  drains the counter instead. The kernel still decides how many lines there are;
+  each front door decides when they arrive.
+- **`tt "matrix" | head` panicked.** Rust ignores `SIGPIPE`, so a closed pipe
+  became an error it then panicked on. Now restored to the default, like every
+  other Unix tool.
+
+`cat`, `curl` and `ansi` need the network, and there is no HTTP client here that
+would not drag in a TLS stack, so they report that plainly instead. Reading from
+`content/` on disk would be the natural fix, and is a deliberate fork in `cat`
+rather than a silent one — it is the obvious next thing, not part of this.
+
+### Fixed along the way
+
+- **Tab completion had never worked.** `handleAutocomplete` was written and
+  never called from any key handler, so the Tab key did nothing beyond accepting
+  an inline suggestion. Both halves existed and were wired to each other; the
+  connection was simply absent. Found by testing the real page rather than
+  reading it.
+- **The `/terminal` page was dead.** `terminal-page.js` declared `write` twice,
+  which is a `SyntaxError` in a module, so the page never ran at all. The two
+  functions were byte-identical.
+- **Clicking a BBS menu row did nothing.** The click handler looked for
+  `data-cmd` and `data-post-id` attributes that nothing has ever rendered, so it
+  was dead code behind dead markup. Removed rather than left as a handler for
+  attributes that do not exist; making rows clickable is a change to the
+  kernel's output.
+- **`curl` could panic on multibyte content.** Truncation sliced at a fixed byte
+  offset, which splits a character; a non-ASCII response would panic the module.
+- **Inline suggestions guessed.** With several candidates, the suggestion showed
+  the first one. It now shows the shared prefix, which is at least true of all of
+  them — typing `m` offered `mail` while `man`, `matrix`, `message`, `motd` and
+  `msg` were equally valid.
+- **Leftover debug logging.** `ls` and `fs` logged to the console on every call,
+  which is noise in a user's console on every keystroke that completes.
+
+### Testing
+
+`make test` now runs two halves. `cargo test` covers the pure logic. Because the
+kernel is WebAssembly, that cannot reach anything touching the DOM or
+`js_sys` — `matrix` draws its characters from `Math::random` — so
+`tests/kernel-smoke.html` loads the same kernel in headless chromium with no
+terminal UI attached, and the stateful commands are tested the way they run. The
+runner exits 127 when no browser is present, and `make test-kernel` skips only
+on that code, so a missing browser cannot hide a broken kernel. The gate was
+checked by breaking `fs.rs` and confirming it fails.
+
+### Three more commands, and a shell that says what it means
+
+`pwd`, `bat` and `mount`, and a batch of behaviour fixes found by writing them.
+
+**`bat` reads the Markdown, because `cat` throws it away.** The terminal's
+`cat` prints a plain-text projection of each page, and plain text is lossy: by
+the time the shell sees a post, a heading is a line like any other, `**bold**`
+still has its asterisks, and a list has lost its structure. The build now emits
+the original Markdown alongside the JSON and `bat` renders it — headings with a
+rule, bullets, emphasis and code markers removed, links and quotes kept, wrapped
+to 80 columns. `cat` is unchanged, because that is what the site has always
+shown and it is a lossy view on purpose.
+
+**One command table instead of four copies.** The command list was written out in
+`help` (18 entries), in `man` (7), in the completer (24), and implicitly in the
+dispatcher — and they disagreed. `help` advertised `stats`, which nothing routed,
+so typing it produced "command not found". There is one table now, in
+`registry.rs`, and `help`, `man`, completion and the not-found hint all read it.
+`stats` is implemented, and `cowsay [text]` now actually says its argument, which
+`help` had been claiming for a while.
+
+**A command that is not found now says so**, with the nearest match when there is
+one — Levenshtein distance of two or less, or a prefix, with a prefix weighted
+higher because typing `co` means `cd` or `cat` rather than `top`.
+
+**Arguments are tokenized properly.** The kernel split on whitespace, so
+`cat "my page"` sent two arguments and the second looked like a path. Quotes and
+backslashes work now. A quote-aware split existed in the JavaScript this replaced
+and had never been used by anything the shell dispatched.
+
+**`cd` distinguishes its two failures.** "No such directory" for a path that is
+not there, "Not a directory" for a path that is a file — which is what every
+other `cd` does, and what made the mistake hard to see.
+
+**`cd`, `ls` and `cat` are honest about a fetch they cannot do.** On a terminal
+`cat` reads the same `index.json` the browser fetches, from the built site, so
+there is no second implementation to drift. `curl` and `ansi` say plainly that
+there is no network transport rather than failing obscurely.
+
+### Fixed along the way
+
+- **A line containing `<` vanished.** The display wrote shell output with
+  `innerHTML`, so `cowsay <script>` and any remote ANSI art lost the angle
+  brackets, and an art file from a remote host was handed markup. The display
+  writes with `textContent` now, and the kernel stopped emitting HTML: `ansi`
+  sends plain text with a line type instead of a `<pre>` wrapper. The escaping
+  that used to exist for it is gone, because `textContent` cannot execute
+  anything — so there is nothing to forget to escape later.
+- **HTML entities were decoded in one place and not the other.** `&rsquo;` in
+  page content rendered correctly in the browser and printed literally on the
+  command line. The cause was that decoding sat in `process_input`, while `cat`
+  and `bat` render their bodies from a fetch callback that emits directly. It is
+  in `ui::emit` now, the one door out of the shell.
+- **The editor is here too**, if you want a scratch pad that survives a reload:
+  `edit notes.txt`, type, `.` to save, and the file appears in `ls /` and reads
+  back with `cat`. `localStorage` in the browser, a dot-directory on a terminal.
+  Filenames are validated, so `edit ../../etc/passwd` gets a message.
+- **Fetch errors did not say which fetch failed.** "error 404" with no URL is
+  unactionable. The URL is in the message now — which is how the last two bugs
+  above were found, by making the error legible.
+
+### Still to come
+
+The display itself is unchanged: still one `<div>` per line, still
+`innerHTML`. Choosing a renderer is scoped in
+[`docs/terminal-rendering-spike.md`](docs/terminal-rendering-spike.md), along
+with the WebGL option and images in the terminal.
+
+---
+
+## Unreleased — Terminal rendering spike (needed)
+
+**Status: spike not started. No code has changed.**
+
+The terminal is a hand-rolled DOM appender in `static/js/`, and it is the
+weakest part of the site. It reads the same Zola-rendered content as the static
+site, but the two modes have no shared abstraction, so every text feature —
+wrapping, colour, headings, tables, code blocks — is implemented twice and the
+two drift. Retro terminal emulators in browsers are a solved problem, and this
+keeps re-solving a worse version of it.
+
+Two goals point at the same fix, so they are spiked together: the site wants
+**less JavaScript and more WebAssembly**, and it wants a **better retro
+display**, which the DOM is a poor substrate for.
+
+**What we need to decide.** Whether to keep the DOM appender, adopt an existing
+emulator, or move the screen buffer into the Rust shell and draw it with WebGL2
+from a glyph atlas — leaving JavaScript with a canvas, an event listener, and a
+render loop, and every decision-making line in the same crate as the commands
+that produce the output. That cannot be answered from the code, because the
+failure is in the feel, not the behaviour.
+
+**The spike.** A time-boxed investigation, writing no production code:
+
+- Evaluate existing browser terminal emulators (xterm.js and similar) against
+  what we actually need: a `text/plain` line feed rather than a pty, a
+  retro-CRT look, a small dependency budget, and acceptable weight.
+- Prototype the cell-buffer-in-Rust plus WebGL renderer far enough to measure it.
+- Catalogue the display features the content depends on today, and decide
+  which the terminal must support and which belong to the static site only.
+
+**What would sink it.** The terminal mode is a way of *reading posts*, so text
+has to stay selectable and findable. A WebGL canvas is an opaque bitmap, and
+unless a DOM mirror is affordable the WebGL path fails this project on
+accessibility however it looks. That gets tested first, because it is cheapest
+to check and rules the most out.
+
+**Alongside it, and not blocked on the above.** `static/js/` carries a second
+copy of logic the Rust kernel already owns — path resolution, a virtual
+filesystem rebuilt from `index.json`, command history, the tab-completion
+decision, the command table, and a second content-fetch path. The boundary being
+aimed for: JavaScript owns the DOM, the canvas, and event plumbing; Rust owns
+everything that decides something.
+
+**Also in scope for the spike: images in the terminal.** It is a good test of
+whichever renderer wins, because it only works if the renderer is genuinely
+cell-based. The first version should downsample into character cells with
+half-blocks, the way BBSes and `chafa` do — that needs no canvas, so it works
+in both display modes, and it degrades to text for the accessibility story. The
+ceiling is honest and low: an 80×24 grid is 80×48 pixels of colour, so this is
+for logos, diagrams and icons, not photographs. Images come from
+content-authored assets only, never a URL typed at the prompt.
+
+**Exit criteria.** A written recommendation naming a path, the bundle-size
+budget it commits to, the accessibility story, the content features kept, and
+the migration cost. If none of the options survive, the spike is still a
+success — it ends the open-ended reimplementation.
+
+Full scope, candidates, and risks:
+[`docs/terminal-rendering-spike.md`](docs/terminal-rendering-spike.md).
+
+---
+
 ## 2026-10-01 — Zola replaces Hugo
 
 The site is now built by Zola instead of Hugo, so the whole thing runs in Rust:
