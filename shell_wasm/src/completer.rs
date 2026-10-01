@@ -94,7 +94,13 @@ fn choose(matches: &[String], tab_count: i32, current_len: usize) -> Choice {
             let common = common_prefix(matches);
             if common.len() > current_len {
                 Choice::Prefix(common)
-            } else if tab_count >= 2 {
+            } else if tab_count >= 1 {
+                // One press is enough to reach the listing. `tab_count` counts
+                // every press on the key, including the ones that had nothing
+                // to add, so a shared prefix is: first press adds the common
+                // part, second press lists the candidates. It used to be two,
+                // which was calibrated when only presses that did something
+                // were counted — that made the list need a third press.
                 Choice::List(matches.iter().map(|m| basename(m)).collect())
             } else {
                 Choice::None
@@ -304,12 +310,25 @@ mod tests {
     }
 
     #[test]
-    fn a_prefix_with_nothing_in_common_lists_on_the_second_tab() {
-        // "m" matches mail/msg/message/matrix/man/motd, which share nothing past
-        // the "m", so the first Tab has nothing to add.
+    fn a_prefix_with_nothing_in_common_lists_on_the_second_press() {
+        // "m" matches mail/msg/message/matrix/motd, which share nothing past
+        // the "m", so the first press has nothing to add and the second lists.
         let state = SystemState::default();
         assert_eq!(complete(&state, "m", 0).action, "none");
-        assert_eq!(complete(&state, "m", 2).action, "list");
+        assert_eq!(complete(&state, "m", 1).action, "list");
+    }
+
+    #[test]
+    fn a_prefix_with_a_shared_part_extends_first_and_lists_second() {
+        let mut state = state_with_one_post();
+        for slug in ["alpha", "alpine"] {
+            let mut page = Page::default();
+            page.slug = slug.to_string();
+            state.pages.push(page);
+        }
+        assert_eq!(complete(&state, "cat /pages/al", 0).action, "prefix");
+        // Already extended, so the next press lists rather than repeating.
+        assert_eq!(complete(&state, "cat /pages/alp", 1).action, "list");
     }
 
     #[test]

@@ -43,7 +43,10 @@ function logout() {
 async function boot() {
   state.loginState = "BOOT";
   if (updatePrompt) updatePrompt();
-  if (input) input.disabled = true;
+  // readonly, not disabled: a disabled element loses focus, and focus
+  // landing on <body> mid-boot is silent disorientation for anyone
+  // navigating by keyboard or listening to announcements.
+  if (input) { input.readOnly = true; input.blur(); }
   
   if (audioCtx && audioCtx.state === 'suspended') {
     await audioCtx.resume();
@@ -105,7 +108,7 @@ function startLoginProcess() {
   state.loginState = "LOGIN";
   if (updatePrompt) updatePrompt();
   if (input) {
-    input.disabled = false;
+    input.readOnly = false;
     input.focus();
   }
   
@@ -206,7 +209,7 @@ function finishLogin() {
   
   if (input) {
     input.value = "";
-    input.disabled = false;
+    input.readOnly = false;
     input.focus();
     input.dispatchEvent(new Event('input'));
   }
@@ -247,7 +250,11 @@ window.addEventListener("terminal-logout", () => {
 -------------------------- */
 
 function initTerminal() {
+  // A media query cannot reach this one, because the flicker is added from a
+  // timer rather than from CSS. It has to ask.
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   setInterval(() => {
+    if (reduceMotion?.matches) return;
     const rand = Math.random();
     const body = document.body;
     if (rand < 0.01) {

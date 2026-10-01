@@ -1,10 +1,17 @@
 <div id="terminal" {% if current_path == "/" and config.extra.default_mode == "terminal" %}{% else %}style="display: none;"{% endif %}>
-  <div id="output"></div>
+  {# role=log so a screen reader treats new output as a running log and
+     announces it. polite rather than assertive: a terminal that interrupts for
+     every line is unusable with a screen reader switched on. #}
+  <div id="output" role="log" aria-live="polite" aria-label="Terminal output"></div>
   <div id="input-line">
     <span id="prompt"></span>
-    <input id="input" autofocus autocomplete="off" spellcheck="false">
-    <span id="suggestion"></span>
-    <span id="cursor"></span>
+    {# This had no accessible name at all and announced as "edit, blank". The
+       visible prompt beside it is not a label: a label has to be associated,
+       or named explicitly. #}
+    <input id="input" type="text" autofocus autocomplete="off" spellcheck="false"
+           aria-label="Terminal command" aria-describedby="prompt">
+    <span id="suggestion" aria-hidden="true"></span>
+    <span id="cursor" aria-hidden="true"></span>
   </div>
 </div>
 

@@ -644,3 +644,30 @@ body.mode-terminal .power-lamp { background: #ffb000; box-shadow: 0 0 6px #ffb00
 .md-code    { color: #0f0; }
 .md-quote   { color: #999; font-style: italic; }
 body.mode-green .md-heading, body.mode-green .md-rule { color: #00ff66; }
+
+/* ---------------------------------------------------------------- selection
+   The default selection colour is near-invisible against a near-black screen,
+   so selecting output text gave no feedback at all. */
+::selection { background: #ffb00066; color: #fff; }
+body.mode-green ::selection { background: #00ff6666; color: #fff; }
+
+/* ------------------------------------------------------------ reduced motion
+   The site runs a page-wide flicker, a scanline roll and a blinking cursor,
+   all infinite and all unconditional. A visitor who has asked their system to
+   reduce motion has been getting all three. */
+@media (prefers-reduced-motion: reduce) {
+  body.mode-terminal,
+  .crt-roll::after,
+  input:focus ~ #cursor {
+    animation: none !important;
+  }
+  .strong-flicker { display: none !important; }
+  * { transition-duration: 0.01ms !important; }
+}
+
+/* A canvas cannot be recoloured by forced-colors, so the display keeps real
+   text in the document for exactly this case. The text layer must stay
+   legible when the system overrides colours. */
+@media (forced-colors: active) {
+  #output, #input-line { forced-color-adjust: none; color: CanvasText; background: Canvas; }
+}

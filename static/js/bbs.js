@@ -17,7 +17,7 @@ export function handleBBSInput(line) {
 export function enterBBS() {
   processWithWasm("bbs");
   if (input) {
-    input.disabled = false;
+    input.readOnly = false;
     input.focus();
   }
 }

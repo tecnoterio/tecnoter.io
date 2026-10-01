@@ -48,8 +48,24 @@ export function getPS1() {
   return `<span class="ps1-user">${state.currentUser}</span><span class="ps1-at">@</span><span class="ps1-host">tecnoter.io</span><span class="ps1-colon">:</span><span class="ps1-path">${state.cwd}</span><span class="ps1-symbol">$</span>`;
 }
 
+/**
+ * The prompt decides what the input is, including whether it masks. The password
+ * prompt was rendered as the text "Password: " into an ordinary text field, so
+ * the password was shown on screen *and* spoken aloud by a screen reader as it
+ * was typed.
+ */
+function applyInputMode() {
+  if (!input) return;
+  const wantsMask = state.loginState === "PASSWORD";
+  const next = wantsMask ? "password" : "text";
+  if (input.type !== next) input.type = next;
+  // A masked field must not offer to remember or suggest the contents.
+  if (input) input.autocomplete = wantsMask ? "off" : input.getAttribute("autocomplete") || "off";
+}
+
 export function updatePrompt() {
   if (!initCheck()) return;
+  applyInputMode();
   
   if (state.loginState === "PROMPT") {
     promptElement.innerHTML = getPS1();

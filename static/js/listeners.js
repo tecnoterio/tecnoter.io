@@ -11,9 +11,11 @@ let run;
  */
 export function handleAutocomplete() {
   if (!window.terminalSystem?.wasm) return;
+  applyCompletion(completeFor(input.value, state.tabCount));
+}
 
-  const result = completeFor(input.value, state.tabCount);
-
+/** Write a decision the kernel has already made into the input. */
+function applyCompletion(result) {
   if (result.action === "insert" || result.action === "prefix") {
     setInputValue(result.value);
     state.tabCount = 0;
@@ -30,13 +32,22 @@ function setInputValue(value) {
 }
 
 // Global Engagement Listener (Top Level - always active)
-document.addEventListener("click", () => {
+document.addEventListener("click", (event) => {
   if (state.loginState === "UNINITIALIZED") {
     if (typeof window.terminalBoot === 'function') window.terminalBoot();
   }
-  // Focus input if terminal is visible
+  // Focus the input only when the terminal is actually the visible mode.
+  // This fired from any click on the page, including in hub mode, where it
+  // focused an input inside a display:none region — moving focus somewhere the
+  // keyboard user could not see or reach.
+  if (state.systemMode !== "TERMINAL") return;
   const input = document.getElementById("input");
-  if (input && !window.getSelection().toString()) input.focus();
+  if (!input || input.disabled || input.readOnly) return;
+  // Do not steal focus from someone selecting output text, and not from a click
+  // that landed on a control the visitor is trying to use.
+  if (window.getSelection().toString()) return;
+  if (event.target.closest("button, a, input, select, textarea")) return;
+  input.focus();
 });
 
 export function initListeners(handlers) {
@@ -193,6 +204,9 @@ export function initListeners(handlers) {
   if (input) {
     input.addEventListener("input", () => {
       input.style.width = input.value.length + "ch";
+      // Editing the line starts a new completion attempt, so the count of
+      // consecutive Tab presses resets.
+      state.tabCount = 0;
       triggerSuggestion();
     });
 
@@ -249,11 +263,21 @@ export function initListeners(handlers) {
       }
 
       if (e.key === "Tab" && state.loginState === "PROMPT") {
-        // Tab asks the kernel to decide. It used to be wired to a function that
-        // was defined and never called, so completion had been dead.
-        e.preventDefault();
+        // Tab completes, but only when there is something to complete.
+        // Otherwise it moves focus, which it previously never did: the key was
+        // captured unconditionally, so a keyboard-only user could not tab out of
+        // the terminal at all. Check the kernel first and only claim the key if
+        // it would actually do something.
+        const decision = completeFor(input.value, state.tabCount);
+        // Count every press, not only the ones that do something. An ambiguous
+        // prefix has nothing to add on the first press, so if the count only
+        // advanced when the key was claimed, the second press would see the
+        // same state as the first and the candidate list would be unreachable.
         state.tabCount++;
-        handleAutocomplete();
+        if (decision.action !== "none" || (suggestionElement && suggestionElement.textContent)) {
+          e.preventDefault();
+          applyCompletion(decision);
+        }
       }
 
       if (state.loginState === "PROMPT") {
