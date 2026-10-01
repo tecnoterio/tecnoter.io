@@ -225,9 +225,20 @@ def to_plain_text(body: str) -> str:
 
 def body_of(path: pathlib.Path) -> str:
     """Return the page body as plain text, mirroring Hugo's .Plain."""
+    return to_plain_text(markdown_body_of(path))
+
+
+def markdown_body_of(path: pathlib.Path) -> str:
+    """Return the page body as Markdown, front matter removed.
+
+    `cat` reads the plain-text form because that is what the site has always
+    shown, but plain text is a lossy projection: headings, lists, emphasis and
+    code blocks are all flattened before the shell sees them. `bat` renders the
+    Markdown, so the original has to reach it.
+    """
     text = path.read_text(encoding="utf-8")
     match = FM_RE.match(text)
-    return to_plain_text(text[match.end():] if match else text)
+    return (text[match.end():] if match else text).lstrip("\n")
 
 
 def write_page_json(section: str) -> int:
@@ -261,6 +272,9 @@ def write_page_json(section: str) -> int:
             + "\n",
             encoding="utf-8",
         )
+        # The Markdown alongside the JSON, for `bat`. check-parity.py only looks
+        # at index.json, so this file is invisible to the content gate.
+        (target.parent / "index.md").write_text(markdown_body_of(path), encoding="utf-8")
         written += 1
     return written
 
