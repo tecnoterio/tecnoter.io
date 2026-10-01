@@ -26,6 +26,7 @@ pub mod editor;
 pub mod text;
 pub mod grid;
 pub mod screen_api;
+pub mod charset;
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -100,3 +101,14 @@ pub use wasm_api::{complete, process_input, suggest};
 // every keystroke and far too small for a cell grid.
 #[cfg(target_arch = "wasm32")]
 pub use screen_api::{screen_cells, screen_cursor, screen_new, screen_resize, screen_size, screen_text, screen_write};
+
+/// The characters the terminal can display, so the renderer's glyph atlas is
+/// built from the shell's own list rather than a hand-written one that drifts.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn terminal_charset() -> Vec<String> {
+    charset::terminal_charset()
+        .into_iter()
+        .map(|c| c.to_string())
+        .collect()
+}

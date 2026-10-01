@@ -19,7 +19,7 @@
 
 /// The entities the converter can actually produce, plus the escapes any
 /// well-formed HTML text may contain. Numeric references are handled too.
-const NAMED: [(&str, char); 28] = [
+pub const NAMED: [(&str, char); 28] = [
     ("amp", '&'),
     ("lt", '<'),
     ("gt", '>'),

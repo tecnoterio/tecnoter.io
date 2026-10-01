@@ -12,8 +12,14 @@
 use crate::WasmLine;
 use crate::state::SystemState;
 
-/// The terminal's text width, and where headings are underlined to.
-const WIDTH: usize = 80;
+/// Fallback width for a caller that has not measured: the classic terminal
+/// size. In practice the display tells the shell how many columns it has, and
+/// this is what the tests use.
+pub const DEFAULT_WIDTH: usize = 80;
+
+/// The narrowest the wrapping gets. Below this a heading stops being readable
+/// rather than merely being wrong, so it clamps.
+pub const MIN_WIDTH: usize = 20;
 
 /// Fetch a page's Markdown and render it.
 ///
@@ -34,7 +40,7 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> (Vec<WasmLine>, String) {
     // A file the visitor wrote with `edit` is already text: render it directly
     // rather than looking for a Markdown source.
     if let Some(body) = crate::storage::read(slug) {
-        return (render(&body), format!("bat: {}", slug));
+        return (render(&body, state.cols), format!("bat: {}", slug));
     }
 
     let (_, item_url) = match crate::fs::content_url(state, slug) {
@@ -50,11 +56,14 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> (Vec<WasmLine>, String) {
 
     let message = format!("Rendering {}...", input_path);
     let label = slug.to_string();
+    // The fetch callback outlives this function's borrow of the state, so the
+    // width is copied out here rather than captured.
+    let width = state.cols;
 
     crate::http::get_text(
         url,
         move |body| {
-            let lines = render(&body);
+            let lines = render(&body, width);
             if lines.is_empty() {
                 // A page that is front matter and nothing else. Rendering to
                 // total silence reads as a failure.
@@ -75,8 +84,13 @@ pub fn line(text: impl Into<String>, line_type: &str) -> WasmLine {
     WasmLine { text: text.into(), line_type: line_type.to_string() }
 }
 
-/// Render Markdown into displayable lines.
-pub fn render(markdown: &str) -> Vec<WasmLine> {
+/// Render Markdown into displayable lines, wrapped to `width`.
+///
+/// A parameter rather than a constant, because the wrapping, the heading
+/// underlines and the horizontal rule all have to agree with the terminal's real
+/// width, and that changes when the window does.
+pub fn render(markdown: &str, width: usize) -> Vec<WasmLine> {
+    let width = width.clamp(MIN_WIDTH, 400);
     let mut out = Vec::new();
     let mut in_code_block = false;
     // Set while a paragraph is open, so a blank line closes it.
@@ -127,7 +141,7 @@ pub fn render(markdown: &str) -> Vec<WasmLine> {
             if paragraph_open {
                 out.push(line("", "regular"));
             }
-            out.push(line("─".repeat(WIDTH), "md-rule"));
+            out.push(line("─".repeat(width), "md-rule"));
             paragraph_open = false;
             continue;
         }
@@ -170,7 +184,7 @@ pub fn render(markdown: &str) -> Vec<WasmLine> {
             }
         }
         paragraph_open = true;
-        for piece in wrap(&text, WIDTH) {
+        for piece in wrap(&text, width) {
             out.push(line(piece, "regular"));
         }
     }
@@ -219,7 +233,7 @@ fn list_item(text: &str) -> Option<(usize, &str)> {
 
 fn rule(width: usize, level: usize) -> String {
     let ch = if level == 1 { '═' } else { '─' };
-    ch.to_string().repeat(width.min(WIDTH))
+    ch.to_string().repeat(width.min(width))
 }
 
 /// Inline Markdown: emphasis, code, links.
@@ -407,12 +421,12 @@ mod tests {
     use super::*;
 
     fn types(md: &str) -> Vec<String> {
-        render(md).into_iter().map(|l| l.line_type).collect()
+        render(md, DEFAULT_WIDTH).into_iter().map(|l| l.line_type).collect()
     }
 
     #[test]
     fn a_heading_becomes_a_line_and_its_own_type() {
-        let out = render("### System Specifications");
+        let out = render("### System Specifications", DEFAULT_WIDTH);
         assert_eq!(out[0].text, "System Specifications");
         assert_eq!(out[0].line_type, "md-heading");
     }
@@ -428,51 +442,51 @@ mod tests {
 
     #[test]
     fn emphasis_markers_come_off() {
-        let out = render("**Relay Array**: 1024 switches.");
+        let out = render("**Relay Array**: 1024 switches.", DEFAULT_WIDTH);
         assert_eq!(out[0].text, "Relay Array: 1024 switches.");
         assert!(!out[0].text.contains('*'));
     }
 
     #[test]
     fn underscores_and_single_asterisks_also_lose_their_markers() {
-        assert_eq!(render("*italic*")[0].text, "italic");
-        assert_eq!(render("_underscored_")[0].text, "underscored");
+        assert_eq!(render("*italic*", DEFAULT_WIDTH)[0].text, "italic");
+        assert_eq!(render("_underscored_", DEFAULT_WIDTH)[0].text, "underscored");
     }
 
     #[test]
     fn a_lone_asterisk_is_not_emphasis() {
         // Prose and globs contain these; treating them as emphasis would delete
         // the word they are attached to.
-        assert_eq!(render("2 * 3 = 6")[0].text, "2 * 3 = 6");
+        assert_eq!(render("2 * 3 = 6", DEFAULT_WIDTH)[0].text, "2 * 3 = 6");
     }
 
     #[test]
     fn inline_code_loses_its_backticks_but_keeps_its_contents() {
-        assert_eq!(render("use `cargo test` here")[0].text, "use cargo test here");
+        assert_eq!(render("use `cargo test` here", DEFAULT_WIDTH)[0].text, "use cargo test here");
     }
 
     #[test]
     fn inline_code_contents_are_literal() {
         // The asterisks inside code are asterisks, not emphasis.
-        assert_eq!(render("`**not bold**`")[0].text, "**not bold**");
+        assert_eq!(render("`**not bold**`", DEFAULT_WIDTH)[0].text, "**not bold**");
     }
 
     #[test]
     fn a_link_keeps_both_its_label_and_its_target() {
-        let out = render("see [the docs](https://example.com/x)");
+        let out = render("see [the docs](https://example.com/x)", DEFAULT_WIDTH);
         assert!(out[0].text.contains("the docs"));
         assert!(out[0].text.contains("https://example.com/x"));
     }
 
     #[test]
     fn a_bare_url_link_is_not_repeated() {
-        let out = render("<https://example.com/>");
+        let out = render("<https://example.com/>", DEFAULT_WIDTH);
         assert_eq!(out[0].text, "https://example.com/");
     }
 
     #[test]
     fn list_items_become_bullets() {
-        let out = render("- **Storage**: 50PB\n- **Cooling**: nitrogen");
+        let out = render("- **Storage**: 50PB\n- **Cooling**: nitrogen", DEFAULT_WIDTH);
         assert_eq!(out.len(), 2);
         assert!(out[0].text.contains('•'));
         assert!(out[0].text.contains("Storage: 50PB"));
@@ -480,7 +494,7 @@ mod tests {
 
     #[test]
     fn nested_lists_are_indented_by_their_source_indent() {
-        let out = render("- top\n  - nested");
+        let out = render("- top\n  - nested", DEFAULT_WIDTH);
         assert_eq!(out[1].text, "  • nested");
     }
 
@@ -488,7 +502,7 @@ mod tests {
     fn ordered_lists_are_bulleted_too() {
         // A terminal list marker would need its own counter state; a bullet
         // keeps the structure without pretending to number them.
-        let out = render("1. first\n2. second");
+        let out = render("1. first\n2. second", DEFAULT_WIDTH);
         assert!(out[0].text.contains('•'));
         assert!(out[0].text.contains("first"));
     }
@@ -501,13 +515,13 @@ mod tests {
     #[test]
     fn a_thematic_break_is_not_confused_with_a_list() {
         // "---" starts with "-", which is a list marker.
-        let out = render("---");
+        let out = render("---", DEFAULT_WIDTH);
         assert_eq!(out[0].line_type, "md-rule");
     }
 
     #[test]
     fn block_quotes_are_marked() {
-        let out = render("> quoted");
+        let out = render("> quoted", DEFAULT_WIDTH);
         assert!(out[0].text.starts_with('│'));
         assert!(out[0].text.contains("quoted"));
     }
@@ -515,7 +529,7 @@ mod tests {
     #[test]
     fn a_fenced_block_is_verbatim() {
         let md = "```\n# not a heading\n- not a list\n```";
-        let out = render(md);
+        let out = render(md, DEFAULT_WIDTH);
         assert!(out.iter().all(|l| l.line_type == "md-code"));
         assert!(out.iter().any(|l| l.text == "# not a heading"));
         assert!(out.iter().any(|l| l.text == "- not a list"));
@@ -524,10 +538,10 @@ mod tests {
     #[test]
     fn a_paragraph_wraps_at_the_terminal_width() {
         let long = "word ".repeat(60);
-        let out = render(&long);
+        let out = render(&long, DEFAULT_WIDTH);
         assert!(out.len() > 1, "should have wrapped");
         for piece in &out {
-            assert!(piece.text.chars().count() <= WIDTH, "line too long: {}", piece.text.len());
+            assert!(piece.text.chars().count() <= DEFAULT_WIDTH, "line too long: {}", piece.text.len());
         }
     }
 
@@ -535,10 +549,10 @@ mod tests {
     fn a_very_long_word_is_broken_rather_than_left_to_overflow() {
         // A terminal does not soft-wrap, so an over-long line pushes the rest of
         // the paragraph off the edge. It is broken at the width instead.
-        let out = render(&"x".repeat(200));
+        let out = render(&"x".repeat(200), DEFAULT_WIDTH);
         assert!(out.len() > 1, "should have been broken up");
         for piece in &out {
-            assert!(piece.text.chars().count() <= WIDTH, "too long: {}", piece.text.len());
+            assert!(piece.text.chars().count() <= DEFAULT_WIDTH, "too long: {}", piece.text.len());
         }
         // Broken, not truncated: every character survives.
         assert_eq!(out.iter().map(|l| l.text.as_str()).collect::<String>().len(), 200);
@@ -546,9 +560,9 @@ mod tests {
 
     #[test]
     fn multibyte_text_wraps_on_character_boundaries() {
-        let out = render(&"日本語のテキスト".repeat(30));
+        let out = render(&"日本語のテキスト".repeat(30), DEFAULT_WIDTH);
         for piece in &out {
-            assert!(piece.text.chars().count() <= WIDTH);
+            assert!(piece.text.chars().count() <= DEFAULT_WIDTH);
         }
     }
 
@@ -560,7 +574,7 @@ mod tests {
                    #### Components:\n\
                    - **Relay Array**: 1024 vacuum-sealed switches.\n\
                    - **Storage**: 50PB of mirrored holographic tape drives.";
-        let out = render(md);
+        let out = render(md, DEFAULT_WIDTH);
         let joined = out.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join("\n");
         assert!(joined.contains("System Specifications"));
         assert!(joined.contains("• Relay Array: 1024"));

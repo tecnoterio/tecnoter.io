@@ -105,6 +105,12 @@ export class CanvasRenderer {
     this.container = container;
     this.kernel = kernel;
     this.font = font;
+    // The kernel's own list of displayable characters, or ASCII if it could not
+    // be asked — a renderer with no glyphs cannot draw anything, and failing
+    // loudly beats drawing a black screen.
+    this.charset = kernel.terminal_charset
+      ? kernel.terminal_charset()
+      : Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i));
     // Reading the canvas back after it has been presented returns nothing
     // unless the buffer is kept. Tests need that; production does not, and it
     // is not free, so it is opt-in rather than always on.
@@ -178,15 +184,13 @@ export class CanvasRenderer {
   // picks. Shipping a real webfont is a prerequisite for this looking right.
   buildAtlas() {
     const gl = this.gl;
-    const glyphs = [];
-    for (let c = 32; c < 127; c++) glyphs.push(String.fromCharCode(c));
-    glyphs.push('░', '▒', '▓', '█', '▀', '▄', '═', '║', '╔', '╗', '╚', '╝',
-                '╠', '╣', '╟', '╢', '─', '│', '•', '◻', '▁', '▏', '→', '…');
-    // The glyph a character with no atlas entry falls back to. It has to be
-    // visible: a missing glyph drawn as a space makes the text silently vanish,
-    // which is far worse than showing a box. A visitor's note in a script the
-    // atlas does not carry would disappear without a trace.
-    glyphs.push(NOTDEF);
+    // The glyph list is the shell's, not this file's. The kernel knows what the
+    // entity decoder can emit and what the built-in screens draw, and it is the
+    // only place those two are kept in step. A hand-written list here drifted
+    // from both: the site's own pages contained an em dash, a telephone and a
+    // briefcase, and none of the three had a glyph.
+    const glyphs = [...this.charset];
+    if (!glyphs.includes(NOTDEF)) glyphs.push(NOTDEF);
 
     const unique = [...new Set(glyphs)];
     const cols = 16;

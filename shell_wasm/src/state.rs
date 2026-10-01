@@ -120,6 +120,18 @@ pub struct SystemState {
     /// because the kernel is stateless and an edit spans many calls.
     #[serde(default)]
     pub editor: crate::editor::Editor,
+    /// How many columns the terminal currently has. The display measures its
+    /// own width and tells the shell, so anything that draws a box, wraps text
+    /// or generates a line of rain draws to the width that exists rather than
+    /// to a constant nobody has revisited since the site was ported.
+    #[serde(default = "default_cols")]
+    pub cols: usize,
+}
+
+/// Eighty columns, for a caller that has not measured. The classic terminal
+/// size, and the one the content was laid out against.
+pub const fn default_cols() -> usize {
+    80
 }
 
 impl SystemState {
@@ -193,6 +205,7 @@ impl Default for SystemState {
             matrix_remaining: 0,
             matrix_mode: String::new(),
             editor: crate::editor::Editor::default(),
+            cols: default_cols(),
         }
     }
 }

@@ -52,7 +52,9 @@ export const state = {
   systemMode: sessionStorage.getItem('tecnoter_mode') || (getIsInternal() ? "HUB" : "TERMINAL"), // Persistence > Context > Default
   booted: false,
   isAuthenticated: false,
-  debugMode: false
+  debugMode: false,
+  // Measured before the first command and on every resize; see measureColumns.
+  cols: 80
 };
 
 export const VALID_USERS = ["guest", "bbs", "admin"];
@@ -95,6 +97,40 @@ export async function initWasm() {
   }
 }
 
+/**
+ * How many columns the terminal currently has, measured from the display
+ * rather than assumed. Anything that draws a box or wraps text asks the shell,
+ * and the shell can only answer if the display tells it.
+ *
+ * The width of one character is read from the live prompt element, so it tracks
+ * whatever font actually resolved — the terminal's font is a local() reference
+ * and differs per machine.
+ */
+export function measureColumns(min = 20, max = 200) {
+  const probe = document.getElementById('output') || document.getElementById('prompt');
+  if (!probe) return state.cols;
+
+  // One character wide, measured by difference: `1ch` alone would include the
+  // container's padding.
+  const marker = document.createElement('span');
+  marker.textContent = '0'.repeat(10);
+  marker.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;';
+  probe.appendChild(marker);
+  const charWidth = marker.getBoundingClientRect().width / 10 || 1;
+  marker.remove();
+
+  const available = probe.clientWidth || probe.getBoundingClientRect().width;
+  if (!available || !charWidth) return state.cols;
+  return Math.max(min, Math.min(max, Math.floor(available / charWidth)));
+}
+
+/** Tell the shell how wide the terminal is. Called before each command. */
+export function syncColumns() {
+  const cols = measureColumns();
+  if (cols && cols !== state.cols) state.cols = cols;
+  return state.cols;
+}
+
 export function syncState(newState) {
   if (!newState) return;
   Object.keys(newState).forEach(key => {
@@ -112,6 +148,10 @@ export function processWithWasm(line) {
   if (state.systemInfo) {
     state.systemInfo.currentDate = new Date().toDateString();
   }
+  // The shell draws to the width it is told about, so the width has to be told
+  // before the command runs rather than after.
+  syncColumns();
+
   const result = wasm.process_input(state, line);
   if (result && result.handled) {
      const { print, updatePrompt, output } = window.terminalUI || {};
@@ -182,6 +222,8 @@ export function completeFor(input, tabCount) {
 window.terminalSystem = {
   state,
   VALID_USERS,
+  measureColumns,
+  syncColumns,
   initWasm,
   syncState,
   processWithWasm,

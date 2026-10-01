@@ -167,7 +167,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                 let mut lines = vec![];
                 if let Some(post) = state.posts.iter().find(|p| p.slug == slug) {
                     lines.push(WasmLine { text: format!("Reading: {}", post.title.to_uppercase()), line_type: "bbs-title".to_string() });
-                    lines.push(WasmLine { text: "-".repeat(40), line_type: "bbs-border".to_string() });
+                    lines.push(WasmLine { text: "-".repeat(state.cols.clamp(8, 120)), line_type: "bbs-border".to_string() });
                 }
                 return ProcessResult {
                     lines,
@@ -199,7 +199,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
             "_matrix_tick" => {
                 if state.matrix_remaining > 0 {
                     state.matrix_remaining -= 1;
-                    let text = commands::matrix::line(&state.matrix_mode, 80);
+                    let text = commands::matrix::line(&state.matrix_mode, state.cols.clamp(20, 500));
                     return ProcessResult {
                         lines: vec![WasmLine { text, line_type: "matrix-line".to_string() }],
                         next_state: state,
@@ -281,10 +281,10 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
             "u" => {
                 state.return_state = "BBS_MAIN".to_string();
                 state.login_state = "BBS_PAUSE".to_string();
-                return ProcessResult { lines: bbs::render_user_list(), next_state: state, handled: true };
+                return ProcessResult { lines: bbs::render_user_list(&state), next_state: state, handled: true };
             },
             "?" | "h" | "help" => {
-                return ProcessResult { lines: bbs::render_help(), next_state: state, handled: true };
+                return ProcessResult { lines: bbs::render_help(&state), next_state: state, handled: true };
             },
             _ => {}
          }
@@ -358,7 +358,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                     "u" => {
                         state.return_state = "BBS_MAIN".to_string();
                         state.login_state = "BBS_PAUSE".to_string();
-                        return ProcessResult { lines: bbs::render_user_list(), next_state: state, handled: true };
+                        return ProcessResult { lines: bbs::render_user_list(&state), next_state: state, handled: true };
                     },
                     _ => {
                         state.login_state = "BBS_MAIN".to_string();

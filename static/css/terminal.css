@@ -110,16 +110,23 @@ body.mode-terminal #terminal { display: block; }
 body.mode-terminal #low-tech-hub { display: none; }
 
 /* INPUT & OUTPUT */
+/* The output fills the width the terminal has. It used to be pinned to 80ch,
+   a constant that disagreed with the shell: the shell was told the real column
+   count, drew its boxes to it, and the browser then wrapped them at 80 anyway.
+   The container is already inset by the bezel, so filling it is the terminal's
+   width by definition. `min()` keeps a very wide window from running a paragraph
+   to 200 characters, which is unreadable even though it fits. */
 #output, #input-line {
-  max-width: 80ch;
+  max-width: min(100%, 132ch);
   margin: 0;
   padding: 0 10px;
 }
 
 /* Shell output is written with textContent, so newlines survive into the DOM
-   and have to be honoured here. pre-wrap rather than pre: a long line still
-   wraps at the 80ch column instead of overflowing. This also preserves the
-   padding the BBS box art is built from. */
+   and have to be honoured here. pre-wrap rather than pre: a line the shell drew
+   at exactly the column count still wraps rather than overflowing if the window
+   narrows between measuring and painting. This also preserves the padding the
+   bulletin board's frames are built from. */
 #output > div { white-space: pre-wrap; }
 
 #input-line { 

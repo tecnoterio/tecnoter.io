@@ -165,21 +165,24 @@ say('the canvas matches the grid', renderer.canvas.width === cols * renderer.cel
     `${renderer.canvas.width} vs ${cols * renderer.cellW}`);
 
 // -------------------------------------------------------------- glyphs
-// Two separate questions. Does the site content have glyphs? And when one is
-// missing, is the failure visible? The second matters more: a missing glyph
-// drawn as a space makes the text disappear, which is worse than a box.
-const siteGlyphs = '░▒▓█─│═║╔╗╚╝╠╣•';
-const missingSite = [...siteGlyphs].filter((ch) => !renderer.atlas.index.has(ch));
-say('every glyph the site content uses is in the atlas', missingSite.length === 0,
+// Three separate questions. Does the atlas cover what the shell can emit? Is it
+// built from the shell's own list rather than a hand-written one? And when a
+// character genuinely has no glyph, is the failure visible rather than silent?
+const charset = renderer.charset;
+say('the atlas is built from the kernel charset',
+    charset.length > 95 && renderer.atlas.index.size >= charset.length,
+    `kernel=${charset.length} atlas=${renderer.atlas.index.size}`);
+
+const siteGlyphs = [...'—📞💼░▒▓█─│═║╔╗╚╝╠╣╟╢•◻…→'];
+const missingSite = siteGlyphs.filter((ch) => !renderer.atlas.index.has(ch));
+say('every glyph the site content and art use is in the atlas', missingSite.length === 0,
     `missing: ${missingSite.join(' ')}`);
 
 say('a character with no glyph is marked, not dropped',
     renderer.missingGlyphs > 0 && renderer.notdefIsVisible,
     `missing=${renderer.missingGlyphs} notdef=${renderer.notdefIsVisible}`);
 
-// The Hebrew and CJK on screen are the case: no atlas entry, so they fall back.
-note(`characters on screen with no atlas entry: ${renderer.missingGlyphs} ` +
-     `(expected — the atlas carries ASCII and the block/box set only)`);
+note(`atlas ${renderer.atlas.index.size} glyphs from a kernel charset of ${charset.length}`);
 
 const measured = probe(renderer.font);
 note(`container ${grid.clientWidth}x${grid.clientHeight}, cell ${renderer.cellW}x${renderer.cellH}, ` +
