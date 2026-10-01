@@ -24,6 +24,8 @@ pub mod tokenize;
 pub mod storage;
 pub mod editor;
 pub mod text;
+pub mod grid;
+pub mod screen_api;
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -92,3 +94,9 @@ mod wasm_api {
 
 #[cfg(target_arch = "wasm32")]
 pub use wasm_api::{complete, process_input, suggest};
+
+// The canvas renderer's front door. Separate from the shell's: the screen is a
+// presentation concern and stays out of `SystemState`, which is serialized on
+// every keystroke and far too small for a cell grid.
+#[cfg(target_arch = "wasm32")]
+pub use screen_api::{screen_cells, screen_cursor, screen_new, screen_resize, screen_size, screen_text, screen_write};
