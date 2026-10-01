@@ -1,7 +1,7 @@
 # Terminal rendering spike
 
-**Status: the logic cleanup this spike depended on has landed. The renderer
-decision has not been made. No renderer code has been written.**
+**Status: prototype built and measured. Verdict: viable, with three conditions
+and one open question. Not adopted — nothing in the site uses it yet.**
 
 The terminal display is a hand-rolled DOM appender in `static/js/`. It is the
 weakest part of the site and the part with the least external constraint on it.
@@ -13,16 +13,150 @@ Two things point at the same fix:
    substrate for one.
 
 Goal 1 is now largely achieved for the shell's logic — see "The parallel
-cleanup" below. What remains is the display itself, which is what this document
-decides.
+cleanup" below. This document records the prototype built to answer the second
+question, and what it found.
 
-The cleanup landed first on purpose. A renderer cannot be chosen sensibly while
-the terminal and the static site disagree about text, and the boundary between
-JavaScript and Rust has to be settled before "less JS, more WASM" means anything
-about the renderer. That is now settled; this scopes what is left.
+The spike was time-boxed and expected to end in a written recommendation, not an
+open-ended reimplementation. It did.
 
-The spike is time-boxed and expected to end in a written recommendation, not an
-open-ended reimplementation.
+---
+
+## The verdict
+
+**A canvas can draw this terminal, and the text survives it.** That was the one
+thing that could have ended it, and it does not: a transparent text layer over
+the canvas keeps selection, find-in-page and screen readers working, verified in
+a browser rather than argued for.
+
+Three conditions, and one open question, below. The prototype is 16 checks in
+`tests/webgl-spike.html` — run it and read the results rather than taking this
+document's word for it.
+
+### What was built
+
+| Piece | Where | Lines |
+|---|---|---:|
+| Cell grid: wrap, scroll, resize, text | `shell_wasm/src/grid.rs` | 430 |
+| The renderer's front door | `shell_wasm/src/screen_api.rs` | 130 |
+| WebGL2 renderer and glyph atlas | `static/js/canvas-renderer.js` | 380 |
+| The test page | `tests/webgl-spike.html` | — |
+
+The grid is in Rust, which is the point: wrapping, scrolling and the text a
+reader selects all have to agree with each other, and three implementations of
+"where does this line break" is how the terminal came to disagree with itself.
+JavaScript measures the viewport, uploads an atlas and draws. It decides
+nothing.
+
+### The measurements
+
+| | Before | After | Delta | Loaded by a visitor? |
+|---|---:|---:|---:|---|
+| WebAssembly | 300,273 | 307,653 | **+7.4 KB (+2.5%)** | yes, on every page |
+| `canvas-renderer.js` | — | 14,171 | +14.2 KB | **no — nothing imports it** |
+| Rust | 4,822 | 5,393 | +571 lines | — |
+
+The index page requests 345,121 bytes today: 37,468 of JavaScript across seven
+modules, plus the WebAssembly.
+
+**The only number a visitor pays today is the 7.4 KB of WebAssembly.** The
+renderer's 14 KB sits in the build output and no template imports it, because
+the spike is a parallel prototype rather than a replacement — which is the
+point of a spike, and also the reason a naive "total JavaScript" figure is
+worthless here. An earlier draft of this section quoted 38,927 to 53,098 as
+"JavaScript shipped"; that counted files in a directory, most of which no page
+requests, and overstated the cost by the whole renderer.
+
+**Adopting the canvas would make the JavaScript larger, not neutral.** An earlier
+draft claimed the renderer would "replace `ui.js`'s `print()`, which is most of
+that file". It is 18 lines of 89, and the roughly twenty-five call sites that
+print through it stay either way, because the renderer replaces the
+*implementation* of the display API rather than the API. So adoption is roughly
++13.5 KB of JavaScript permanently.
+
+That is worth stating plainly, because it cuts against the reason this was
+wanted. The brief was less JavaScript and more WebAssembly. The grid does move
+logic into WebAssembly, and cheaply — 7.4 KB for the wrapping, the scrolling and
+the adaptive sizing. But the renderer that draws it is JavaScript, and it is not
+small. The canvas path costs about 6.6 KB more than the DOM display it replaces,
+before any scrollback region is built, and the payoff is the look and the
+adaptive grid rather than the size.
+
+### The three conditions
+
+**1. The font has to become a real webfont.** It is currently `local('VT323')`,
+which resolves on a machine that has it and falls back to a generic monospace on
+one that does not. The atlas inherits whatever the browser picks, so the display
+looks different per visitor — which it already does, but a canvas makes it much
+harder to paper over. There is no font file in the repository.
+
+**2. The atlas has to carry the site's characters, and the limit has to be
+stated.** It holds ASCII plus the block and box-drawing sets the content uses,
+which covers everything the site renders. It does not hold Hebrew or CJK: eight
+characters on one line of the test page fell back. A visitor's note written in
+the editor, in a script the atlas lacks, would render as `▯`. That is
+acceptable if it is deliberate and visible; it is not acceptable if it is silent.
+
+**3. A missing glyph must be marked, not dropped.** This was a real bug, and the
+worst kind: the fallback drew *nothing*, so a character with no atlas entry
+disappeared rather than showing a box. The mirror still held the text, so
+selection and find-in-page were fine and the screen was quietly missing content.
+There is now an explicit notdef glyph, and the test verifies it by reading the
+atlas's own pixels back rather than assuming it drew.
+
+### The open question: scrollback
+
+A cell grid is screen-sized. The DOM display is a scrolling document, so every
+line ever printed is still there to scroll back to. The prototype's buffer is
+one screen tall, and scrolling discards the top row.
+
+For a terminal that is normal. For a site whose terminal mode is a way of
+**reading posts**, it is not. A visitor who has scrolled past a paragraph cannot
+get it back. This is the one thing to answer before adopting the canvas, and it
+is not an aesthetic question — it is the same reason the DOM mirror is not
+optional. Either the grid keeps a scrollback region above the screen, or the
+renderer is limited to short-lived output — `matrix`, `ansi`, the BBS — and
+long content stays in the DOM.
+
+### What the prototype deliberately does not do
+
+**Input stays a real `<input>`.** The canvas renders the output; the prompt line
+is untouched. That keeps IME composition, paste, selection and mobile keyboards
+working without reimplementing any of them, and it is where much of the hidden
+work in this project would otherwise go. The cost is that the input line is not
+part of the grid, so there is no block cursor and no cursor addressing. Owning
+the input means owning the cursor, which is the next piece rather than this one.
+
+**There is no colour yet.** The cells carry foreground, background and attribute
+fields and the shader reads them, but nothing parses escape sequences into them
+and the cursor does not blink. The prototype draws in one amber.
+
+### Two bugs the pixel test could not catch
+
+Both were found by looking at a screenshot, which is the argument for having
+done it in this order rather than asserting first.
+
+**Glyphs bleeding across atlas cells.** The cell was sized from the width of
+`M`, but a monospace fallback does not make block and box-drawing characters the
+same width as a letter. The result was fragments of one character appearing
+inside another. Every automated check passed throughout, because the canvas had
+plenty of lit pixels in it.
+
+**The grid a third as wide as it should have been.** The first fix sized the
+cell by the *widest* glyph, which let a handful of wide block characters widen
+every column: 84 columns became 32. A terminal grid is uniform by definition, so
+the cell is the letter advance and a glyph that does not fit is clipped — and
+each glyph is now clipped to its own cell, which is what stops the bleeding in
+the first place.
+
+### The testable claim this spike could not make
+
+A cell grid cannot rejoin a wrapped line. A test asserted it could, and it
+cannot: once the break is in the grid, the information that it was not a real
+newline is gone. No terminal does this — xterm and vim do not — and the
+alternative is a parallel record of which breaks were real, which is a second
+source of truth with everything that goes wrong. Narrowing reflows; widening
+leaves old rows at the shape they were drawn at. That is now asserted rather
+than assumed, along with the invariant that matters: no character is ever lost.
 
 ---
 
@@ -217,18 +351,21 @@ build the mirror first and the character-cell renderer second.
 
 ---
 
-## Exit criteria
+## Exit criteria, answered
 
-A written recommendation that names:
+- **The chosen renderer** — a cell grid in Rust, drawn with WebGL2 from a glyph
+  atlas, over a transparent text mirror. Not adopted; see the open question.
+- **Measured sizes** — +7.4 KB of WebAssembly, +14.2 KB of JavaScript that would
+  replace rather than add to the DOM appender, +571 lines of Rust.
+- **The DOM mirror is affordable** — a transparent layer with the same text,
+  and it is what makes selection, find-in-page and screen readers work. This was
+  the thing that could have ended the approach.
+- **Content features the terminal keeps** — headings, lists, emphasis, code and
+  quotes all render in the grid; the mirror carries them as text for selection.
+  Nothing has to be dropped to the static site.
+- **Migration cost** — the grid is built and tested; the renderer draws. What is
+  left is scrollback, colour, the cursor, and a webfont.
 
-- The chosen renderer, or an explicit "keep the DOM appender".
-- The measured `.wasm` and JS payload sizes against today's baseline.
-- Whether a DOM mirror is affordable, and what the accessibility story is if it
-  is not.
-- Which content features the terminal keeps, and which are dropped to the
-  static site only.
-- The migration cost, and whether it is worth it.
-
-If none of the options survive the constraints above, that is a successful
-spike. The failure mode to avoid is spending a quarter on a renderer because
-reimplementing one is more satisfying than measuring one.
+If none of the options had survived, that would have been a successful spike.
+This one did, which means the next decision is whether scrollback is worth a
+scrollback region.

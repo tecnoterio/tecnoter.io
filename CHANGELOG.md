@@ -193,6 +193,53 @@ with the WebGL option and images in the terminal.
 
 ---
 
+## Unreleased — Terminal rendering spike
+
+**Status: prototype built, measured, and not adopted.** The verdict is that a
+canvas can draw this terminal and its text survives it, which was the one thing
+that could have ended the approach. Three conditions and one open question are
+written up in
+[`docs/terminal-rendering-spike.md`](docs/terminal-rendering-spike.md).
+
+**The cell grid is in Rust**, because wrapping, scrolling and the text a reader
+selects all have to agree with each other, and the display already disagreed
+with itself about where a line breaks. A WebGL2 renderer draws it from a glyph
+atlas; JavaScript measures the viewport, uploads the atlas and draws, and decides
+nothing.
+
+The cost, measured rather than estimated: **7.4 KB more WebAssembly**, which
+every page loads, and 14 KB of renderer JavaScript that **no page loads yet**,
+because the spike is a parallel prototype rather than a replacement. Adopting
+it would make the JavaScript roughly 13.5 KB larger rather than neutral — the
+renderer replaces the implementation of the display, not its API, so the call
+sites that print through it stay either way. That cuts against the reason this
+was wanted, and is written up as such: the payoff is the look and the adaptive
+grid, not the size.
+
+**The text survives, which was the whole risk.** A transparent text layer sits
+over the canvas carrying the same text. Selection, find-in-page and screen
+readers all keep working, verified in a browser. Sixteen checks.
+
+**The grid is adaptive.** The columns and rows come from the viewport rather than
+being fixed at 80 by 24, the kernel re-wraps, and a resize observer reflows it.
+Narrowing the window gives fewer columns; widening leaves existing rows at the
+shape they were drawn at, because a cell grid cannot rejoin a wrapped line and
+no terminal can.
+
+**Three conditions before adopting it.** The terminal font is a `local()`
+reference rather than a webfont, so it resolves differently per machine. The
+atlas carries what the site uses but not every script a visitor might type. And
+a character with no glyph must be *marked*: the first fallback drew nothing, so
+text vanished silently, which is the worst version of that bug.
+
+**The open question is scrollback.** A cell grid is one screen tall; the DOM
+display keeps every line. For a site whose terminal mode is a way of reading
+posts, losing the ability to scroll back to a paragraph is not an aesthetic
+trade. That is the next thing to decide, and it is the reason nothing in the
+site uses the renderer yet.
+
+---
+
 ## Unreleased — Terminal rendering spike (needed)
 
 **Status: spike not started. No code has changed.**
