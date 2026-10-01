@@ -32,3 +32,6 @@ static/js/wasm/
 # Python bytecode
 __pycache__/
 *.pyc
+
+# Files created by the `tt` editor on a terminal
+.tt-files/

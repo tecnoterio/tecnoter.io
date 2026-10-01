@@ -1,4 +1,4 @@
-.PHONY: help build serve dev clean build-wasm accept-content preview
+.PHONY: help build serve dev clean build-wasm accept-content preview test test-kernel shell
 
 help:
 	@echo "tecnoterio - Zola + Rust/WASM"
@@ -9,6 +9,9 @@ help:
 	@echo "  make build-wasm     Compile Rust shell to WASM into static/js/wasm"
 	@echo "  make preview N=42     Build like PR 42, for checking a preview locally"
 	@echo "  make accept-content Accept current build as the parity baseline (after an intentional content edit)"
+	@echo "  make shell          The same kernel, on your terminal (builds first)"
+	@echo "  make test           Rust unit tests + the kernel smoke test in a headless browser"
+	@echo "  make test-kernel    Just the kernel smoke test (needs chromium)"
 	@echo "  make clean          Remove build artifacts"
 
 # Production build. WASM goes to static/ first so the Zola build copies it into
@@ -45,6 +48,28 @@ dev:
 	 cargo watch -C shell_wasm -s "wasm-pack build --target web --out-dir ../static/js/wasm" & \
 	 (zola serve --port 1111) & \
 	 wait)
+
+# The shell kernel runs on a terminal as well as in the browser: same crate,
+# different front door. The binary is thin on purpose — every decision it makes
+# is the kernel's.
+shell: build
+	@cd shell_wasm && cargo run --release --bin tt
+
+test: test-rust test-kernel
+
+test-rust:
+	cd shell_wasm && cargo test
+
+# The kernel is WebAssembly, so the only honest way to test it end to end is in
+# a browser. A missing browser skips; a failing test does not.
+test-kernel:
+	@python3 tests/run-kernel-smoke.py; \
+	 status=$$?; \
+	 if [ $$status -eq 127 ]; then \
+	   echo "skipped: kernel smoke test needs chromium (see --chromium)"; \
+	 elif [ $$status -ne 0 ]; then \
+	   echo "kernel smoke test FAILED"; exit $$status; \
+	 fi
 
 clean:
 	rm -rf public
