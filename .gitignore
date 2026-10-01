@@ -35,7 +35,3 @@ __pycache__/
 
 # Files created by the `tt` editor on a terminal
 .tt-files/
-
-# The detached prototype server, started by `make spike`
-.spike-server
-.spike-server.log
