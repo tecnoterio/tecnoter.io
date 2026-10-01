@@ -1,4 +1,4 @@
-.PHONY: help build serve dev clean build-wasm accept-content preview test test-kernel shell
+.PHONY: help build serve dev clean build-wasm accept-content preview test test-kernel shell spike spike-stop
 
 help:
 	@echo "tecnoterio - Zola + Rust/WASM"
@@ -10,6 +10,8 @@ help:
 	@echo "  make preview N=42     Build like PR 42, for checking a preview locally"
 	@echo "  make accept-content Accept current build as the parity baseline (after an intentional content edit)"
 	@echo "  make shell          The same kernel, on your terminal (builds first)"
+	@echo "  make spike          Serve the WebGL prototype, detached; prints the URL"
+	@echo "  make spike-stop     Stop that server"
 	@echo "  make test           Rust unit tests + the kernel smoke test in a headless browser"
 	@echo "  make test-kernel    Just the kernel smoke test (needs chromium)"
 	@echo "  make clean          Remove build artifacts"
@@ -48,6 +50,18 @@ dev:
 	 cargo watch -C shell_wasm -s "wasm-pack build --target web --out-dir ../static/js/wasm" & \
 	 (zola serve --port 1111) & \
 	 wait)
+
+# The WebGL prototype, in a real browser. Detached, so the server and the prompt
+# are not mutually exclusive: the server keeps running after this command
+# returns and after the shell is closed. Takes the first free port at or above
+# SPIKE_PORT, and re-running just reports the one already up.
+# `make spike --open` also opens a browser.
+SPIKE_PORT ?= 8816
+spike: build
+	@python3 tests/serve-spike.py $(filter --open,$(MAKECMDGOALS))
+
+spike-stop:
+	@python3 tests/serve-spike.py stop
 
 # The shell kernel runs on a terminal as well as in the browser: same crate,
 # different front door. The binary is thin on purpose — every decision it makes
