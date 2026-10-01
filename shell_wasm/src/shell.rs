@@ -19,8 +19,20 @@ impl ProcessResult {
     }
 }
 
-pub fn process_input(mut state: SystemState, input: &str) -> ProcessResult {
-    let cmd_parts: Vec<&str> = input.split_whitespace().collect();
+/// The shell's front door.
+///
+/// Entity decoding happens in `ui::emit`, not here: this returns only the lines
+/// that come back as a value, and the fetch-driven commands write their bodies
+/// straight to the display from a callback. Decoding both would decode twice,
+/// which is lossy.
+pub fn process_input(state: SystemState, input: &str) -> ProcessResult {
+    dispatch(state, input)
+}
+
+fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
+    // Quoted arguments survive, so `cat "my page"` is one argument. See tokenize.
+    let owned: Vec<String> = crate::tokenize::tokenize(input);
+    let cmd_parts: Vec<&str> = owned.iter().map(String::as_str).collect();
     
     // If in BBS_PAUSE, any input returns to BBS_MAIN or PROMPT
     if state.login_state == "BBS_PAUSE" {
@@ -64,6 +76,10 @@ pub fn process_input(mut state: SystemState, input: &str) -> ProcessResult {
         state.login_state = "PROMPT".to_string();
         state.mail_recipient = None;
         return ProcessResult::simple("Mail sent.".to_string(), state);
+    }
+
+    if state.login_state == "EDITING" {
+        return editor_line(state, input);
     }
 
     if state.login_state == "MESSAGE" {
@@ -159,65 +175,39 @@ pub fn process_input(mut state: SystemState, input: &str) -> ProcessResult {
                     handled: true,
                 };
             },
-            "_suggest" => {
-                let text = input.strip_prefix("_suggest ").unwrap_or("");
-                if text.is_empty() {
-                    return ProcessResult { lines: vec![], next_state: state, handled: true };
-                }
-
-                let mut suggestion = String::new();
-                let commands = vec!["help", "ls", "whoami", "fortune", "cowsay", "uptime", "weather", "bbs", "cat", "mail", "msg", "message", "clear", "matrix", "ansi", "exit", "man", "top", "who", "ping", "social", "date", "motd", "curl", "cd"];
-                
-                // 1. Check commands
-                for cmd in commands {
-                    if cmd.starts_with(text) && cmd != text {
-                        suggestion = cmd.to_string();
-                        break;
-                    }
-                }
-
-                // 2. Check files if it's "cat " or "ls "
-                if suggestion.is_empty() {
-                    if text.starts_with("cat ") || text.starts_with("ls ") {
-                        let parts: Vec<&str> = text.split_whitespace().collect();
-                        if parts.len() == 2 || (parts.len() == 1 && text.ends_with(' ')) {
-                            let prefix = if parts.len() == 2 { parts[1] } else { "" };
-                            let dir = crate::fs::get_directory_contents(&state.cwd).unwrap_or_default();
-                            for entry in dir {
-                                if entry.starts_with(prefix) {
-                                    suggestion = format!("{} {}", parts[0], entry);
-                                    break;
-                                }
-                            }
-                            // Also check posts if in /posts or target starts with posts/
-                            if suggestion.is_empty() {
-                                for post in &state.posts {
-                                    if post.slug.starts_with(prefix) {
-                                        suggestion = format!("{} {}", parts[0], post.slug);
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
+            "_history_push" => {
+                let line = cmd_parts[1..].join(" ");
+                state.push_history(&line);
+                return ProcessResult { lines: vec![], next_state: state, handled: true };
+            }
+            "_history_prev" => {
+                let entry = state.history_prev().unwrap_or_default();
                 return ProcessResult {
-                    lines: vec![WasmLine { text: suggestion, line_type: "suggestion".to_string() }],
+                    lines: vec![WasmLine { text: entry, line_type: "history".to_string() }],
                     next_state: state,
                     handled: true,
                 };
-            },
-            "_autocomplete" => {
-                let text = input.strip_prefix("_autocomplete ").unwrap_or("");
-                let matches = crate::completer::get_completions(&state, text);
-
+            }
+            "_history_next" => {
+                let entry = state.history_next().unwrap_or_default();
                 return ProcessResult {
-                    lines: vec![WasmLine { text: matches.join(" "), line_type: "autocomplete-list".to_string() }],
+                    lines: vec![WasmLine { text: entry, line_type: "history".to_string() }],
                     next_state: state,
                     handled: true,
                 };
-            },
+            }
+            "_matrix_tick" => {
+                if state.matrix_remaining > 0 {
+                    state.matrix_remaining -= 1;
+                    let text = commands::matrix::line(&state.matrix_mode, 80);
+                    return ProcessResult {
+                        lines: vec![WasmLine { text, line_type: "matrix-line".to_string() }],
+                        next_state: state,
+                        handled: true,
+                    };
+                }
+                return ProcessResult { lines: vec![], next_state: state, handled: true };
+            }
             _ => {}
         }
     }
@@ -313,6 +303,7 @@ pub fn process_input(mut state: SystemState, input: &str) -> ProcessResult {
             state.cwd = res.new_path;
             ProcessResult::simple(res.message, state)
         },
+        "stats" => ProcessResult::simple(commands::stats::handle(&state), state),
         "whoami" => ProcessResult::simple(commands::whoami::handle(&state), state),
         "fortune" => {
             if state.login_state.starts_with("BBS") {
@@ -326,7 +317,12 @@ pub fn process_input(mut state: SystemState, input: &str) -> ProcessResult {
                 state.return_state = "BBS_MAIN".to_string();
                 state.login_state = "BBS_PAUSE".to_string();
             }
-            ProcessResult::simple(commands::cowsay::handle(), state)
+            let art = commands::cowsay::handle(cmd_parts[1..].to_vec());
+            ProcessResult {
+                lines: vec![WasmLine { text: art, line_type: "cowsay".to_string() }],
+                next_state: state,
+                handled: true,
+            }
         },
         "uptime" => {
             if state.login_state.starts_with("BBS") {
@@ -374,6 +370,15 @@ pub fn process_input(mut state: SystemState, input: &str) -> ProcessResult {
             return ProcessResult { lines: bbs::render_main_menu(&state), next_state: state, handled: true };
         },
         "cat" => ProcessResult::simple(commands::cat::handle(&state, cmd_parts[1..].to_vec()), state),
+        "pwd" => ProcessResult::simple(commands::pwd::handle(&state), state),
+        "mount" => ProcessResult::simple(commands::mount::handle(&state), state),
+        "bat" => {
+            let (mut lines, message) = commands::bat::handle(&state, cmd_parts[1..].to_vec());
+            if !message.is_empty() {
+                lines.push(WasmLine { text: message, line_type: "regular".to_string() });
+            }
+            return ProcessResult { lines, next_state: state, handled: true };
+        }
         "mail" => {
             if cmd_parts.len() < 2 {
                 return ProcessResult::simple("Usage: mail [username]".to_string(), state);
@@ -394,6 +399,39 @@ pub fn process_input(mut state: SystemState, input: &str) -> ProcessResult {
                 handled: true,
             }
         },
+        "edit" => {
+            let name = cmd_parts.get(1).copied().unwrap_or("");
+            if !name.is_empty() {
+                if let Err(reason) = crate::storage::validate(name) {
+                    return ProcessResult::simple(format!("edit: {}", reason), state);
+                }
+            }
+            let body = if name.is_empty() { String::new() } else { crate::storage::read(name).unwrap_or_default() };
+            let existed = !name.is_empty() && crate::storage::read(name).is_some();
+            state.editor = crate::editor::Editor::new(name, &body);
+
+            let mut lines = vec![match (name.is_empty(), existed) {
+                (true, _) => "Editing a scratch buffer. Type '.', or ':h' for help, to finish.".to_string(),
+                (false, true) => format!("Editing {} ({} line(s)). ':h' for help, '.' to finish.", name, state.editor.lines.len()),
+                (false, false) => format!("New file {}. Type '.', or ':h' for help, to finish.", name),
+            }];
+            lines.push(crate::editor::help());
+            state.login_state = "EDITING".to_string();
+            return ProcessResult { lines: lines.into_iter().map(|t| WasmLine { text: t, line_type: "regular".to_string() }).collect(), next_state: state, handled: true };
+        }
+        "rm" => {
+            let name = match cmd_parts.get(1) {
+                Some(n) => *n,
+                None => return ProcessResult::simple("Usage: rm [file]".to_string(), state),
+            };
+            if let Err(reason) = crate::storage::validate(name) {
+                return ProcessResult::simple(format!("rm: {}", reason), state);
+            }
+            return match crate::storage::remove(name) {
+                Ok(()) => ProcessResult::simple(format!("rm: removed {}", name), state),
+                Err(_) => ProcessResult::simple(format!("rm: {}: no such file", name), state),
+            };
+        }
         "clear" => {
             ProcessResult {
                 lines: vec![WasmLine { text: "".to_string(), line_type: "clearScreen".to_string() }],
@@ -403,15 +441,20 @@ pub fn process_input(mut state: SystemState, input: &str) -> ProcessResult {
         },
         "matrix" => {
             let mode = if cmd_parts.len() > 1 { cmd_parts[1] } else { "binary" };
-            ProcessResult {
-                lines: vec![WasmLine { text: format!("_MATRIX_{}", mode), line_type: "internalInstruction".to_string() }],
+            state.matrix_mode = mode.to_string();
+            state.matrix_remaining = commands::matrix::LINE_COUNT;
+            // The kernel decides the run is over once the counter hits zero; the
+            // display only paces the ticks.
+            return ProcessResult {
+                lines: vec![WasmLine { text: "".to_string(), line_type: "clearScreen".to_string() }],
                 next_state: state,
                 handled: true,
-            }
+            };
         },
         "ansi" => {
+            let _ = commands::ansi::handle(&state, cmd_parts[1..].to_vec());
             ProcessResult {
-                lines: vec![WasmLine { text: "ansi".to_string(), line_type: "internalInstruction".to_string() }],
+                lines: vec![],
                 next_state: state,
                 handled: true,
             }
@@ -443,10 +486,53 @@ pub fn process_input(mut state: SystemState, input: &str) -> ProcessResult {
             }
             ProcessResult::simple(output, state)
         },
-        _ => ProcessResult {
-            lines: vec![],
-            next_state: state,
-            handled: true,
+        _ => {
+            // Silence here reads as a broken shell. `stats` was advertised by
+            // help and routed nowhere, and the only clue was nothing at all.
+            match crate::registry::closest(&cmd) {
+                Some(suggested) => ProcessResult::simple(
+                    format!("{}: command not found. Did you mean '{}'?",
+                        cmd, suggested.name),
+                    state,
+                ),
+                None => ProcessResult::simple(
+                    format!("{}: command not found. Type 'help' for the list.", cmd),
+                    state,
+                ),
+            }
+        }
+    }
+}
+
+/// One line of an edit session. The buffer lives in `SystemState` because the
+/// kernel is stateless — state in, state out — and an edit spans many calls.
+fn editor_line(mut state: SystemState, input: &str) -> ProcessResult {
+    use crate::editor::Line;
+
+    match crate::editor::Editor::classify(input) {
+        Line::Text(text) => {
+            state.editor.lines.push(text);
+            state.editor.dirty = true;
+            ProcessResult { lines: vec![], next_state: state, handled: true }
+        }
+        Line::Command(command) => {
+            let output = state.editor.command(&command);
+            ProcessResult::simple(output, state)
+        }
+        Line::Finish => {
+            let editor = state.editor.clone();
+            state.login_state = "PROMPT".to_string();
+
+            let message = if editor.name.is_empty() {
+                format!("{} line(s) discarded (no filename given).", editor.lines.len())
+            } else {
+                match crate::storage::write(&editor.name, &editor.body()) {
+                    Ok(()) => format!("Wrote {} ({} line(s)).", editor.name, editor.lines.len()),
+                    Err(reason) => format!("Could not write {}: {}", editor.name, reason),
+                }
+            };
+            state.editor = crate::editor::Editor::default();
+            ProcessResult::simple(message, state)
         }
     }
 }

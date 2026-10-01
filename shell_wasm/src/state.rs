@@ -104,7 +104,72 @@ pub struct SystemState {
     #[serde(default)]
     pub debug_mode: bool,
     pub mail_recipient: Option<String>,
+    /// Command history, owned here rather than in the display: the shell is
+    /// what remembers, and a JS array was a second source of truth.
+    #[serde(default)]
+    pub history: Vec<String>,
+    /// -1 means "not currently walking history".
+    #[serde(default)]
+    pub hist_index: i32,
+    /// Lines of matrix rain still to emit; the display just paces the ticks.
+    #[serde(default)]
+    pub matrix_remaining: i32,
+    #[serde(default)]
+    pub matrix_mode: String,
+    /// The line editor's buffer, while an edit is in progress. In state
+    /// because the kernel is stateless and an edit spans many calls.
+    #[serde(default)]
+    pub editor: crate::editor::Editor,
 }
+
+impl SystemState {
+    /// Remember a command, trimming the oldest past `MAX_HISTORY`.
+    pub fn push_history(&mut self, line: &str) {
+        if line.is_empty() {
+            return;
+        }
+        // Consecutive repeats are noise; a real shell does not store them twice.
+        if self.history.last().map(String::as_str) == Some(line) {
+            self.hist_index = -1;
+            return;
+        }
+        self.history.push(line.to_string());
+        let len = self.history.len();
+        if len > MAX_HISTORY {
+            self.history.drain(0..len - MAX_HISTORY);
+        }
+        self.hist_index = -1;
+    }
+
+    /// Step back through history. Returns the entry to show, if any.
+    pub fn history_prev(&mut self) -> Option<String> {
+        if self.history.is_empty() {
+            return None;
+        }
+        if self.hist_index == -1 {
+            self.hist_index = self.history.len() as i32 - 1;
+        } else if self.hist_index > 0 {
+            self.hist_index -= 1;
+        }
+        self.history.get(self.hist_index as usize).cloned()
+    }
+
+    /// Step forward through history. Returns the entry to show, or `None` once
+    /// past the end, which the display reads as "clear the line".
+    pub fn history_next(&mut self) -> Option<String> {
+        if self.hist_index == -1 {
+            return None;
+        }
+        if (self.hist_index as usize) < self.history.len() - 1 {
+            self.hist_index += 1;
+            return self.history.get(self.hist_index as usize).cloned();
+        }
+        self.hist_index = -1;
+        None
+    }
+}
+
+pub const MAX_HISTORY: usize = 100;
 
 impl Default for SystemState {
     fn default() -> Self {
@@ -123,6 +188,11 @@ impl Default for SystemState {
             is_authenticated: false,
             debug_mode: false,
             mail_recipient: None,
+            history: Vec::new(),
+            hist_index: -1,
+            matrix_remaining: 0,
+            matrix_mode: String::new(),
+            editor: crate::editor::Editor::default(),
         }
     }
 }

@@ -1,5 +1,12 @@
-use wasm_bindgen::prelude::*;
-use serde::{Serialize, Deserialize};
+//! The shell kernel.
+//!
+//! Everything that decides something lives here: command parsing, the virtual
+//! filesystem, the session state, completion, history. The browser reaches it
+//! through the `#[wasm_bindgen]` exports at the bottom of this file; the command
+//! line reaches the same modules through `src/bin/tt.rs`. Neither transport is
+//! allowed to hold logic of its own.
+
+use serde::{Deserialize, Serialize};
 
 pub mod state;
 pub mod shell;
@@ -8,6 +15,15 @@ pub mod bbs;
 pub mod terminal;
 pub mod fs;
 pub mod completer;
+pub mod http;
+pub mod ui;
+pub mod rng;
+pub mod clock;
+pub mod registry;
+pub mod tokenize;
+pub mod storage;
+pub mod editor;
+pub mod text;
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -24,25 +40,55 @@ pub struct WasmResponse {
     pub handled: bool,
 }
 
-#[wasm_bindgen]
-pub fn process_input(js_state: JsValue, input: &str) -> JsValue {
-    let state_res: Result<state::SystemState, _> = serde_wasm_bindgen::from_value(js_state);
-    
-    let state = match state_res {
-        Ok(s) => s,
-        Err(e) => {
-            web_sys::console::error_1(&format!("WASM: Critical state deserialization failure: {}", e).into());
-            state::SystemState::default()
-        }
-    };
-    
-    let result = shell::process_input(state, input);
-    
-    let response = WasmResponse {
-        lines: result.lines,
-        state: result.next_state,
-        handled: result.handled,
-    };
+// The wasm-bindgen exports are the browser's front door. They are compiled out
+// everywhere else, so the command line does not pay for them and cannot
+// accidentally come to depend on them.
+#[cfg(target_arch = "wasm32")]
+mod wasm_api {
+    use super::*;
+    use serde_wasm_bindgen::{from_value, to_value};
+    use wasm_bindgen::prelude::*;
 
-    serde_wasm_bindgen::to_value(&response).unwrap()
+    fn read_state(js_state: &JsValue) -> state::SystemState {
+        match from_value(js_state.clone()) {
+            Ok(s) => s,
+            Err(e) => {
+                web_sys::console::error_1(
+                    &format!("WASM: Critical state deserialization failure: {}", e).into(),
+                );
+                state::SystemState::default()
+            }
+        }
+    }
+
+    #[wasm_bindgen]
+    pub fn process_input(js_state: JsValue, input: &str) -> JsValue {
+        let state = read_state(&js_state);
+        let result = shell::process_input(state, input);
+
+        let response = WasmResponse {
+            lines: result.lines,
+            state: result.next_state,
+            handled: result.handled,
+        };
+
+        to_value(&response).unwrap()
+    }
+
+    /// The inline completion shown next to the cursor while typing.
+    #[wasm_bindgen]
+    pub fn suggest(js_state: JsValue, input: &str) -> String {
+        let state = read_state(&js_state);
+        completer::suggest(&state, input)
+    }
+
+    /// Resolve a Tab press.
+    #[wasm_bindgen]
+    pub fn complete(js_state: JsValue, input: &str, tab_count: i32) -> JsValue {
+        let state = read_state(&js_state);
+        to_value(&completer::complete(&state, input, tab_count)).unwrap()
+    }
 }
+
+#[cfg(target_arch = "wasm32")]
+pub use wasm_api::{complete, process_input, suggest};

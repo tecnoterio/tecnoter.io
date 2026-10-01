@@ -1,14 +1,7 @@
-use wasm_bindgen::prelude::*;
-use wasm_bindgen_futures::spawn_local;
-use web_sys::{Request, RequestInit, RequestMode, Response};
 use serde::Deserialize;
+use crate::http;
+use crate::ui;
 use crate::state::SystemState;
-
-#[wasm_bindgen]
-extern "C" {
-    #[wasm_bindgen(js_namespace = ["window", "terminalUI"])]
-    fn print(text: &str, line_type: &str);
-}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -24,82 +17,55 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> String {
 
     let input_path = args[0];
     let resolved_path = crate::fs::resolve_path(&state.cwd, input_path);
-    
-    // Determine the search key (the name of the file without leading slashes or dir prefixes)
-    // We try to be permissive: "bio", "/pages/bio", "pages/bio" should all work.
+
+    // Be permissive the way the shell has always been: "bio", "/pages/bio" and
+    // "pages/bio" should all reach the same page.
     let search_slug = resolved_path.split('/').last().unwrap_or(input_path);
+    let search_slug = if search_slug.is_empty() { input_path } else { search_slug };
 
-    // Search both pages and posts for a matching slug
-    let target_item = state.pages.iter().find(|p| p.slug == search_slug || p.slug == input_path)
-        .map(|p| (p.title.clone(), p.url.clone()))
-        .or_else(|| {
-            state.posts.iter().find(|p| p.slug == search_slug || p.slug == input_path)
-                .map(|p| (p.title.clone(), p.url.clone()))
-        });
-
-    if let Some((title, item_url)) = target_item {
-        let url = if item_url.ends_with('/') {
-            format!("{}index.json", item_url)
-        } else {
-            format!("{}/index.json", item_url)
-        };
-        
-        let display_title: String = title.clone();
-        let debug_mode = state.debug_mode;
-
-        spawn_local(async move {
-            let opts = RequestInit::new();
-            opts.set_method("GET");
-            opts.set_mode(RequestMode::Cors);
-
-            let window = web_sys::window().unwrap();
-            if debug_mode {
-                web_sys::console::log_1(&format!("cat: fetching {}", url).into());
-            }
-            
-            let request = match Request::new_with_str_and_init(&url, &opts) {
-                Ok(r) => r,
-                Err(_) => {
-                    print("cat: invalid request sequence", "regular");
-                    return;
-                }
-            };
-            
-            let resp_value = match wasm_bindgen_futures::JsFuture::from(window.fetch_with_request(&request)).await {
-                Ok(v) => v,
-                Err(_) => {
-                    print(&format!("cat: network error fetching {}", url), "regular");
-                    return;
-                }
-            };
-
-            let resp: Response = resp_value.dyn_into().unwrap();
-            if !resp.ok() {
-                web_sys::console::error_1(&format!("cat: error {} loading {}", resp.status(), url).into());
-                print(&format!("cat: error {} loading {}", resp.status(), url), "regular");
-                return;
-            }
-
-            let text_vec = wasm_bindgen_futures::JsFuture::from(resp.text().unwrap()).await;
-            let text = text_vec.unwrap_or_default().as_string().unwrap_or_default();
-            
-            match serde_json::from_str::<PageContent>(&text) {
-                Ok(page) => {
-                    print(&format!("\n# {}\n", page.title), "regular");
-                    print(&page.content, "regular");
-                },
-                Err(e) => {
-                    if debug_mode {
-                        web_sys::console::error_1(&format!("cat: JSON parse error: {}", e).into());
-                    }
-                    // Fallback: print raw body if it looks like plain text
-                    print(&text, "regular");
-                }
-            }
-        });
-
-        return format!("Reading {}...", display_title);
+    // A file the visitor created with `edit` is stored locally rather than
+    // fetched, so it is checked before the network path.
+    if let Some(body) = crate::storage::read(search_slug) {
+        return format!("{}\n{}", search_slug, body.trim_end_matches('\n'));
     }
 
-    format!("cat: {}: No such file or directory", input_path)
+    let (title, item_url) = match crate::fs::content_url(state, search_slug) {
+        Some(found) => found,
+        None => return format!("cat: {}: No such file or directory", input_path),
+    };
+
+    let url = if item_url.ends_with('/') {
+        format!("{}index.json", item_url)
+    } else {
+        format!("{}/index.json", item_url)
+    };
+
+    let debug_mode = state.debug_mode;
+    let display_title = title.clone();
+
+    http::get_text(
+        url,
+        move |body| match serde_json::from_str::<PageContent>(&body) {
+            Ok(page) => {
+                ui::say(&format!("\n# {}\n", page.title));
+                ui::say(&page.content);
+            }
+            Err(e) => {
+                if debug_mode {
+                    ui::debug(&format!("cat: JSON parse error: {}", e));
+                }
+                // Fall back to the raw body, which is what a page with no
+                // front-matter title would have given us anyway.
+                ui::say(&body);
+            }
+        },
+        move |reason| {
+            if debug_mode {
+                ui::debug(&format!("cat: {}", reason));
+            }
+            ui::say(&format!("cat: error {}", reason));
+        },
+    );
+
+    format!("Reading {}...", display_title)
 }

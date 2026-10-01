@@ -1,76 +1,68 @@
-use wasm_bindgen::prelude::*;
-use wasm_bindgen_futures::spawn_local;
-use web_sys::{Request, RequestInit, RequestMode, Response};
+use crate::http;
+use crate::ui;
 use crate::state::SystemState;
 
-#[wasm_bindgen]
-extern "C" {
-    #[wasm_bindgen(js_namespace = ["window", "terminalUI"])]
-    fn print(text: &str, line_type: &str);
-}
+/// Longest body shown before truncating, so a stray binary response cannot
+/// lock up the display.
+const MAX_BODY: usize = 2000;
 
-pub fn handle(_state: &SystemState, args: Vec<&str>) -> String {
+pub fn handle(state: &SystemState, args: Vec<&str>) -> String {
     if args.is_empty() {
         return "Usage: curl [url]".to_string();
     }
 
     let url = args[0].to_string();
-    let debug_mode = _state.debug_mode;
-    
-    // We launch an async task in the background
-    spawn_local(async move {
-        if debug_mode {
-            web_sys::console::log_1(&format!("curl: fetching {}", url).into());
-        }
-        print(&format!("fetching {}...", url), "regular");
-        
-        let opts = RequestInit::new();
-        opts.set_method("GET");
-        opts.set_mode(RequestMode::Cors);
+    let debug_mode = state.debug_mode;
 
-        let request = match Request::new_with_str_and_init(&url, &opts) {
-            Ok(r) => r,
-            Err(_) => {
-                print("curl: invalid URL", "regular");
-                return;
+    http::get_text(
+        url.clone(),
+        move |body| {
+            if body.len() > MAX_BODY {
+                let cut = floor_char_boundary(&body, MAX_BODY);
+                ui::say(&format!("{}... [TRUNCATED]", &body[..cut]));
+            } else {
+                ui::say(&body);
             }
-        };
-
-        let window = web_sys::window().unwrap();
-        let resp_value = match wasm_bindgen_futures::JsFuture::from(window.fetch_with_request(&request)).await {
-            Ok(v) => v,
-            Err(_) => {
-                print("curl: network error (CORS?)", "regular");
-                return;
+        },
+        move |reason| {
+            if debug_mode {
+                ui::debug(&format!("curl: {}", reason));
             }
-        };
+            ui::say(&format!("curl: {}", reason));
+        },
+    );
 
-        let resp: Response = resp_value.dyn_into().unwrap();
-        
-        if !resp.ok() {
-            web_sys::console::error_1(&format!("curl: error {} fetching {}", resp.status(), url).into());
-            print(&format!("curl: error {}", resp.status()), "regular");
-            return;
-        }
-
-        let text = match wasm_bindgen_futures::JsFuture::from(resp.text().unwrap()).await {
-            Ok(t) => t.as_string().unwrap_or_default(),
-            Err(_) => {
-                print("curl: failed to parse response", "regular");
-                return;
-            }
-        };
-
-        // Clip long output
-        let display_text = if text.len() > 2000 {
-            format!("{}... [TRUNCATED]", &text[0..2000])
-        } else {
-            text
-        };
-
-        print(&display_text, "regular");
-    });
-
-    // Return immediately to the shell so the terminal isn't blocked
+    // Return immediately so the prompt is usable while the fetch is in flight.
     "Establishing uplink...".to_string()
+}
+
+/// A byte index that is not mid-character, so slicing cannot panic on the
+/// non-ASCII content `curl` can legitimately return.
+fn floor_char_boundary(s: &str, max: usize) -> usize {
+    if s.len() <= max {
+        return s.len();
+    }
+    let mut idx = max;
+    while idx > 0 && !s.is_char_boundary(idx) {
+        idx -= 1;
+    }
+    idx
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn truncation_does_not_split_a_multibyte_character() {
+        let text = "日本語のテキスト";
+        let cut = floor_char_boundary(text, 5);
+        assert!(text.is_char_boundary(cut));
+        assert!(cut <= 5);
+    }
+
+    #[test]
+    fn a_short_body_is_left_alone() {
+        assert_eq!(floor_char_boundary("abc", 10), 3);
+    }
 }

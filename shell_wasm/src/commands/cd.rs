@@ -1,5 +1,5 @@
-use crate::state::SystemState;
 use crate::fs;
+use crate::state::SystemState;
 
 pub struct CdResult {
     pub message: String,
@@ -7,15 +7,26 @@ pub struct CdResult {
 }
 
 pub fn handle(state: &SystemState, args: Vec<&str>) -> CdResult {
-    if args.is_empty() {
-        return CdResult { message: String::new(), new_path: "/".to_string() };
+    let target = match args.first() {
+        // `cd` with no argument goes to the root, as it has always done.
+        None => "/".to_string(),
+        Some(path) => fs::resolve_path(&state.cwd, path),
+    };
+
+    if fs::is_dir(state, &target) {
+        return CdResult { message: String::new(), new_path: target };
     }
 
-    let target = fs::resolve_path(&state.cwd, args[0]);
+    // A path that exists but is a file is a different mistake from one that is
+    // not there, and "no such directory" is the wrong thing to say about it.
+    let leaf = target.split('/').last().unwrap_or("");
+    let exists = crate::fs::content_url(state, leaf).is_some();
 
-    if fs::get_directory_contents(&target).is_some() {
-        CdResult { message: String::new(), new_path: target }
+    let message = if exists {
+        format!("cd: {}: Not a directory", args[0])
     } else {
-        CdResult { message: format!("cd: no such directory: {}", args[0]), new_path: state.cwd.clone() }
-    }
+        format!("cd: {}: No such directory", args[0])
+    };
+
+    CdResult { message, new_path: state.cwd.clone() }
 }

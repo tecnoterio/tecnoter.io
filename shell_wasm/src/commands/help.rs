@@ -1,24 +1,31 @@
+use crate::registry;
+
+/// The help text is generated from the command table, so it cannot advertise a
+/// command the shell does not have — which is how `stats` ended up listed here
+/// and routed nowhere.
 pub fn handle() -> String {
-    let help_text = vec![
-        "Available commands (type 'man [cmd]' for deep info):",
-        "  help       - Show available commands",
-        "  ls [-l]    - List directory contents",
-        "  cd [path]  - Change directory",
-        "  cat [file] - Show file content",
-        "  whoami     - Display system user info",
-        "  bbs        - Launch the BBS interface",
-        "  stats      - Display system statistics",
-        "  uptime     - System availability timer",
-        "  fortune    - Random node wisdom",
-        "  cowsay     - Digital mascot ASCII art",
-        "  weather    - Simulated weather report",
-        "  top        - Display system processes",
-        "  who        - List online users",
-        "  social     - Social media connections",
-        "  curl [url] - Download content from URL",
-        "  date       - Show system date",
-        "  clear      - Clear terminal screen",
-        "  exit       - Terminate session",
-    ];
-    help_text.join("\n")
+    let mut out = vec![format!(
+        "{} commands. Type 'help' for this list, 'man [command]' for detail.",
+        registry::COMMANDS.len()
+    )];
+
+    let width = registry::COMMANDS
+        .iter()
+        .map(|c| c.usage.len())
+        .max()
+        .unwrap_or(8)
+        .max(6);
+
+    for command in registry::COMMANDS {
+        // Aliases belong next to the command, once, not as extra rows.
+        let aliases = command.aliases;
+        let desc = if aliases.is_empty() {
+            command.desc.to_string()
+        } else {
+            format!("{} (also: {})", command.desc, aliases.join(", "))
+        };
+        out.push(format!("  {:<width$}  {}", command.usage, desc, width = width));
+    }
+
+    out.join("\n")
 }
