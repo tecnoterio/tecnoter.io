@@ -1,4 +1,4 @@
-import { state, fs, VALID_USERS, syncState, initWasm, wasm } from '/js/system.js';
+import { state, VALID_USERS, syncState, initWasm, wasm } from '/js/system.js';
 
 /* -------------------------
    SESSIONS & LOGOUT
@@ -268,32 +268,11 @@ function initTerminal() {
       state.fortunes = data.fortunes || window.siteFortunes || [];
       state.systemInfo = data.systemInfo || state.systemInfo;
       state.systemInfo.currentDate = new Date().toDateString();
-      
-      // Update virtual fs for completions if needed
-      fs["/posts"] = state.posts.map(p => p.slug);
-      fs["/pages"] = state.pages.map(p => p.slug);
-      
-      const allTags = [...new Set([...state.posts.flatMap(p => p.tags || []), ...state.pages.flatMap(p => p.tags || [])])];
-      const allCats = [...new Set([...state.posts.flatMap(p => p.categories || []), ...state.pages.flatMap(p => p.categories || [])])];
-      
-      fs["/tags"] = allTags;
-      fs["/categories"] = allCats;
-      fs["/"] = ["posts", "pages", "tags", "categories", ...state.pages.map(p => p.slug)];
-      
-      allTags.forEach(tag => {
-          fs[`/tags/${tag}`] = [
-              ...state.posts.filter(p => p.tags?.includes(tag)).map(p => p.slug),
-              ...state.pages.filter(p => p.tags?.includes(tag)).map(p => p.slug)
-          ];
-      });
-      
-      allCats.forEach(cat => {
-          fs[`/categories/${cat}`] = [
-              ...state.posts.filter(p => p.categories?.includes(cat)).map(p => p.slug),
-              ...state.pages.filter(p => p.categories?.includes(cat)).map(p => p.slug)
-          ];
-      });
-      
+
+      // No virtual filesystem is built here. `fs.rs` derives the directory
+      // tree from the state the kernel already has, so a second copy here was
+      // only able to disagree with it.
+
       // Now load the module dependencies
       Promise.all([
         import('/js/ui.js'),

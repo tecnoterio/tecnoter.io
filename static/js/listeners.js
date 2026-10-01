@@ -1,53 +1,32 @@
-import { state, fs, resolvePath } from '/js/system.js';
-import { input, output, print, getPS1, updatePrompt, suggestionElement } from '/js/ui.js';
+import { state, rememberCommand, previousCommand, nextCommand, suggestFor, completeFor } from '/js/system.js';
+import { input, print, getPS1, updatePrompt, suggestionElement } from '/js/ui.js';
 import { renderHubContent, populateHubPosts } from '/js/fbui.js';
 
-let run, man;
+let run;
 
+/**
+ * Apply a Tab press. The kernel has already decided what to do — complete one
+ * candidate, extend to the shared prefix, or list them — so this only writes the
+ * result into the input.
+ */
 export function handleAutocomplete() {
-  const val = input.value;
-  const parts = val.split(" ");
-  const isCommand = parts.length === 1;
+  if (!window.terminalSystem?.wasm) return;
 
-  if (window.terminalSystem?.wasm) {
-    const resp = window.terminalSystem.wasm.process_input(state, `_autocomplete ${val}`);
-    if (resp && resp.lines && resp.lines[0]) {
-      const matches = resp.lines[0].text ? resp.lines[0].text.split(" ").filter(Boolean) : [];
-      applyMatches(matches, parts, isCommand);
-    }
+  const result = completeFor(input.value, state.tabCount);
+
+  if (result.action === "insert" || result.action === "prefix") {
+    setInputValue(result.value);
+    state.tabCount = 0;
+  } else if (result.action === "list") {
+    state.tabCount = 0;
+    print(`${getPS1()} ${input.value}`);
+    print(result.items.join("  "), "cmd-list");
   }
 }
 
-function applyMatches(matches, parts, isCommand) {
-  const originalLastWord = parts[parts.length - 1];
-  if (matches.length === 0) {
-    state.tabCount = 0;
-  } else if (matches.length === 1) {
-    const fullPath = resolvePath(matches[0]);
-    const isDir = fs[fullPath];
-    parts[parts.length - 1] = matches[0];
-    input.value = parts.join(" ") + (isDir ? "/" : " ");
-    state.tabCount = 0;
-    input.style.width = Math.max(1, input.value.length) + "ch";
-  } else {
-    state.tabCount++;
-    let prefix = matches[0];
-    for (let i = 1; i < matches.length; i++) {
-        while (!matches[i].startsWith(prefix)) {
-            prefix = prefix.substring(0, prefix.length - 1);
-        }
-    }
-    
-    if (prefix.length > originalLastWord.length) {
-      parts[parts.length - 1] = prefix;
-      input.value = parts.join(" ");
-      input.style.width = Math.max(1, input.value.length) + "ch";
-    } else if (state.tabCount >= 2) {
-      print(`${getPS1()} ${input.value}`);
-      print(matches.map(m => m.split("/").pop()).join("  "), "cmd-list");
-      state.tabCount = 0;
-    }
-  }
+function setInputValue(value) {
+  input.value = value;
+  input.style.width = Math.max(1, value.length) + "ch";
 }
 
 // Global Engagement Listener (Top Level - always active)
@@ -75,18 +54,13 @@ export function initListeners(handlers) {
       clearSuggestion();
       return;
     }
-    if (window.terminalSystem?.wasm) {
-      const resp = window.terminalSystem.wasm.process_input(state, `_suggest ${input.value}`);
-      if (resp && resp.lines && resp.lines[0] && resp.lines[0].text) {
-        const full = resp.lines[0].text;
-        if (full.startsWith(input.value)) {
-          suggestionElement.textContent = full.substring(input.value.length);
-        } else {
-          clearSuggestion();
-        }
-      } else {
-        clearSuggestion();
-      }
+    const remainder = suggestFor(input.value);
+    // Only show a completion that extends what is already typed; the kernel
+    // returns the remainder, and an empty one means there is nothing to add.
+    if (remainder) {
+      suggestionElement.textContent = remainder;
+    } else {
+      clearSuggestion();
     }
   }
 
@@ -259,51 +233,45 @@ export function initListeners(handlers) {
 
       if (e.key === "Enter") {
         const val = input.value.trim();
-        input.value = ""; 
+        input.value = "";
         input.style.width = "1ch";
         clearSuggestion();
         if (state.loginState === "LOGIN") { onLogin(val); return; }
-        if (isBBS || state.loginState === "PROMPT" || state.loginState === "PASSWORD") {
+        if (isBBS || state.loginState === "PROMPT" || state.loginState === "PASSWORD"
+            || state.loginState === "EDITING" || state.loginState === "MAIL"
+            || state.loginState === "MESSAGE") {
           if (state.loginState === "PROMPT" && val) {
             print(`${getPS1()} ${val}`);
-            // Save to history
-            state.history.push(val);
-            if (state.history.length > 100) state.history.shift();
-            state.histIndex = -1;
-            localStorage.setItem('tecnoter_history', JSON.stringify(state.history));
+            rememberCommand(val);
           }
           run(val);
         }
       }
 
+      if (e.key === "Tab" && state.loginState === "PROMPT") {
+        // Tab asks the kernel to decide. It used to be wired to a function that
+        // was defined and never called, so completion had been dead.
+        e.preventDefault();
+        state.tabCount++;
+        handleAutocomplete();
+      }
+
       if (state.loginState === "PROMPT") {
         if (e.key === "ArrowUp") {
           e.preventDefault();
-          if (state.history.length > 0) {
-            if (state.histIndex === -1) state.histIndex = state.history.length - 1;
-            else if (state.histIndex > 0) state.histIndex--;
-            input.value = state.history[state.histIndex];
-            input.style.width = Math.max(1, input.value.length) + "ch";
-          }
+          const entry = previousCommand();
+          if (entry !== null) setInputValue(entry);
         }
         if (e.key === "ArrowDown") {
           e.preventDefault();
-          if (state.histIndex !== -1) {
-            if (state.histIndex < state.history.length - 1) {
-              state.histIndex++;
-              input.value = state.history[state.histIndex];
-            } else {
-              state.histIndex = -1;
-              input.value = "";
-            }
-            input.style.width = Math.max(1, input.value.length) + "ch";
-          }
+          const entry = nextCommand();
+          // Walking off the end of history means back to an empty line.
+          setInputValue(entry ?? "");
         }
-        if (e.key === "ArrowRight" || e.key === "Tab") {
+        if (e.key === "ArrowRight") {
           if (suggestionElement && suggestionElement.textContent) {
             e.preventDefault();
-            input.value += suggestionElement.textContent;
-            input.style.width = Math.max(1, input.value.length) + "ch";
+            setInputValue(input.value + suggestionElement.textContent);
             clearSuggestion();
             return;
           }

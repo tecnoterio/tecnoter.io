@@ -5,8 +5,10 @@ const isDebugMode = urlParams.has('debug') || window.location.hash.includes('deb
 // Add debug flag to be accessible throughout the application
 window.DEBUG_MODE = isDebugMode;
 
-// Setup objects for module context
-const savedMode = sessionStorage.getItem('tecnoter_mode');
+// Command history is seeded from localStorage here and then owned by the shell:
+// the kernel keeps it in SystemState and JS only mirrors it back to storage so
+// it survives a reload. Keeping an independent array in JS was a second source
+// of truth for the same list.
 const defaultHistory = [
   "help",
   "ls -l /pages",
@@ -47,7 +49,7 @@ export const state = {
   currentPostIndex: -1,
   mailRecipient: null,
   returnState: "PROMPT",
-  systemMode: savedMode || (getIsInternal() ? "HUB" : "TERMINAL"), // Persistence > Context > Default
+  systemMode: sessionStorage.getItem('tecnoter_mode') || (getIsInternal() ? "HUB" : "TERMINAL"), // Persistence > Context > Default
   booted: false,
   isAuthenticated: false,
   debugMode: false
@@ -55,33 +57,18 @@ export const state = {
 
 export const VALID_USERS = ["guest", "bbs", "admin"];
 
-export const fs = {};
-export const virtualFiles = {}; // Added back as legacy empty object to prevent SyntaxErrors in cached browser sessions
-
-export function resolvePath(path) {
-  if (!path || path === ".") return state.cwd;
-  if (path === "/") return "/";
-  if (path === "..") return "/"; 
-  let target = path.startsWith("/") ? path : (state.cwd === "/" ? "/" + path : state.cwd + "/" + path);
-  target = target.replace(/\/+/g, "/");
-  if (target.length > 1 && target.endsWith("/")) target = target.slice(0, -1);
-  return target;
-}
-
 // AUTO-TEST FOR SYSTEM CAPABILITIES
 export function checkCompatibility() {
   const hasCSSFilters = CSS.supports('filter', 'blur(1px)');
   const isLargeScreen = window.innerWidth > 600;
   const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
-  
-  console.log('checkCompatibility: hasCSSFilters=', hasCSSFilters, 'isLargeScreen=', isLargeScreen, 'isTouchDevice=', isTouchDevice);
 
   // If mobile or no CSS filter support, default to HUB mode
   if (!hasCSSFilters || !isLargeScreen || isTouchDevice) {
     state.systemMode = "HUB";
     return false;
   }
-  
+
   state.systemMode = "TERMINAL";
   return true;
 }
@@ -115,16 +102,20 @@ export function syncState(newState) {
   });
 }
 
+/**
+ * Run a line through the shell kernel and render whatever it returns.
+ * Returns true if the kernel handled it, so callers can skip their own handling.
+ */
 export function processWithWasm(line) {
   if (!wasm) return false;
-  
+
   if (state.systemInfo) {
     state.systemInfo.currentDate = new Date().toDateString();
   }
   const result = wasm.process_input(state, line);
   if (result && result.handled) {
      const { print, updatePrompt, output } = window.terminalUI || {};
-     
+
      if (result.lines && result.lines.length > 0) {
         result.lines.forEach(lineObj => {
           if (window.DEBUG_MODE) console.log("WASM Line:", lineObj);
@@ -132,7 +123,7 @@ export function processWithWasm(line) {
             if (output) output.innerHTML = "";
             return;
           }
-          
+
           if (lineObj.lineType === "internalInstruction") {
             window.dispatchEvent(new CustomEvent('internal-instruction', { detail: lineObj.text }));
             return;
@@ -149,15 +140,56 @@ export function processWithWasm(line) {
   return false;
 }
 
+/** Remember a command. The list itself lives in the kernel. */
+export function rememberCommand(line) {
+  if (!wasm) return;
+  if (processWithWasm(`_history_push ${line}`)) {
+    localStorage.setItem('tecnoter_history', JSON.stringify(state.history));
+  }
+}
+
+/** Step back through history. Returns the entry to show, or null at the start. */
+export function previousCommand() {
+  if (!wasm) return null;
+  const result = wasm.process_input(state, "_history_prev");
+  if (!result || !result.handled) return null;
+  syncState(result.state);
+  return result.lines?.[0]?.text ?? null;
+}
+
+/** Step forward through history. Returns null once past the end, meaning "clear the line". */
+export function nextCommand() {
+  if (!wasm) return null;
+  const result = wasm.process_input(state, "_history_next");
+  if (!result || !result.handled) return null;
+  syncState(result.state);
+  return result.lines?.[0]?.text ?? null;
+}
+
+/** The inline completion to show beside the cursor, decided by the kernel. */
+export function suggestFor(input) {
+  if (!wasm) return "";
+  return wasm.suggest(state, input) || "";
+}
+
+/** Ask the kernel what a Tab press should do. */
+export function completeFor(input, tabCount) {
+  if (!wasm) return { action: "none", value: "", items: [] };
+  return wasm.complete(state, input, tabCount);
+}
+
 // Also make available globally for non-module context and debugging
-window.terminalSystem = { 
-  state, 
-  VALID_USERS, 
-  fs, 
-  resolvePath, 
+window.terminalSystem = {
+  state,
+  VALID_USERS,
   initWasm,
   syncState,
   processWithWasm,
+  rememberCommand,
+  previousCommand,
+  nextCommand,
+  suggestFor,
+  completeFor,
   get wasm() { return wasm; },
   ping: () => {
     if (!wasm) return "WASM not initialized";

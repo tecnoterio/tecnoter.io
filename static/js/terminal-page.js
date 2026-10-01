@@ -7,14 +7,8 @@ import { state, initWasm, processWithWasm } from '/js/system.js';
 const output = document.getElementById('terminal-output');
 const input = document.getElementById('cmd-input');
 
-function write(text, lineType) {
-  if (!output) return;
-  output.textContent += text + (lineType ? '\n' : '');
-  output.scrollTop = output.scrollHeight;
-}
-
 // system.js writes through window.terminalUI.print, not window.print, so the
-// shim has to be installed there. Keep both so either path lands in the <pre>.
+// shim has to be installed there too. Keep both so either path lands in the <pre>.
 function write(text, lineType) {
   if (!output) return;
   output.textContent += text + (lineType ? '\n' : '');

@@ -30,7 +30,10 @@ export function print(line = "", type = "") {
   
   const p = document.createElement("div");
   if (type) p.classList.add(type);
-  p.innerHTML = line;
+  // textContent, not innerHTML: shell output is text, and it can legitimately
+  // contain "<" (cowsay, ANSI art, anything the visitor types). Setting
+  // innerHTML silently swallowed those, and let a remote art file inject markup.
+  p.textContent = line;
   output.appendChild(p);
   
   const terminalElement = document.getElementById("terminal");
@@ -56,6 +59,9 @@ export function updatePrompt() {
     promptElement.innerHTML = "Password: ";
   } else if (state.loginState.startsWith("BBS")) {
     promptElement.innerHTML = `<span class="bbs-prompt">BBS Selection (1-${state.posts.length || 0}, Q to Quit, M for Menu):</span> `;
+  } else if (state.loginState === "EDITING") {
+    const name = state.editor?.name || "scratch";
+    promptElement.textContent = `editing ${name} > `;
   } else if (state.loginState === "MESSAGE") {
     promptElement.innerHTML = `<span class="sysop-prompt">Message to Admin:</span> `;
   } else if (state.loginState === "MAIL") {

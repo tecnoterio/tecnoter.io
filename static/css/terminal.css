@@ -116,6 +116,12 @@ body.mode-terminal #low-tech-hub { display: none; }
   padding: 0 10px;
 }
 
+/* Shell output is written with textContent, so newlines survive into the DOM
+   and have to be honoured here. pre-wrap rather than pre: a long line still
+   wraps at the 80ch column instead of overflowing. This also preserves the
+   padding the BBS box art is built from. */
+#output > div { white-space: pre-wrap; }
+
 #input-line { 
   display: flex; 
   align-items: center; 
@@ -616,3 +622,18 @@ body.mode-terminal .power-lamp { background: #ffb000; box-shadow: 0 0 6px #ffb00
 .ps1-path { color: #ffcc44; }
 .bezel-logo { position: fixed; bottom: 5px; right: 145px; height: 50px; z-index: 2000; filter: sepia(1) saturate(5) brightness(0.8); }
 .bezel-logo img { height: 100%; width: auto; }
+
+/* Lines the kernel marks for special handling. Shell output is written with
+   textContent, so these preserve the layout the kernel intended rather than
+   relying on a <pre> in the data. */
+.ansi-art { white-space: pre; overflow-x: auto; }
+.cowsay { white-space: pre; color: #5ff; }
+
+/* `bat` output. The kernel emits one line type per block and no markup, so
+   the styling lives here rather than in the data. */
+.md-heading { color: #ffb000; font-weight: bold; }
+.md-rule    { color: #ffb000; }
+.md-list    { color: #9fd; }
+.md-code    { color: #0f0; }
+.md-quote   { color: #999; font-style: italic; }
+body.mode-green .md-heading, body.mode-green .md-rule { color: #00ff66; }
