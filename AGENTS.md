@@ -217,6 +217,12 @@ Exit codes are load-bearing: 0 pass, 1 a genuine failure, 127 no browser found.
 `make test-kernel` skips only on 127, so a missing chromium never hides a broken
 kernel.
 
+## Commit messages
+
+Conventional prefix, lowercase, outcome in the subject line, wrapped body.
+**No attribution trailers** — no `Co-Authored-By`, no `Generated with`, no
+`Assisted-by`. Plain messages, with nothing appended.
+
 ## Layout
 
 The index, the hub, and the standalone `/terminal/` page use separate templates.
