@@ -168,7 +168,9 @@ pub fn render(markdown: &str, width: usize) -> Vec<WasmLine> {
 
         // Lists, nested by indentation. Two spaces per level, which is what the
         // content uses.
-        if let Some((indent, body)) = list_item(text) {
+        // Measured from the line before its leading whitespace was removed, or
+        // every level of nesting sits at the same depth.
+        if let Some((indent, body)) = list_item(trimmed) {
             flush_paragraph(&mut paragraph, &mut out, width);
             let marker = if body.starts_with("- [ ] ") || body.starts_with("- [x] ") {
                 "◻"
@@ -528,8 +530,14 @@ mod tests {
 
     #[test]
     fn nested_lists_are_indented_by_their_source_indent() {
-        let out = render("- top\n  - nested", DEFAULT_WIDTH);
-        assert_eq!(out[1].text, "  • nested");
+        // Two spaces of source per level, and one space before the bullet, so a
+        // level reads as an indent. It used to add two on top of a measurement
+        // that was always zero, because the leading whitespace had already been
+        // stripped before the list item ever saw it.
+        let out = render("- top\n  - nested\n    - deeper", DEFAULT_WIDTH);
+        assert_eq!(out[0].text, "  • top");
+        assert_eq!(out[1].text, "    • nested");
+        assert_eq!(out[2].text, "      • deeper");
     }
 
     #[test]

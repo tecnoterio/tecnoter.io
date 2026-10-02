@@ -107,14 +107,20 @@ fn repl(state: &mut SystemState) -> ExitCode {
             Ok(line) => line,
             Err(e) => return fail(&format!("reading input: {e}")),
         };
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
+        // A command is trimmed; a line typed into the editor is not, because
+        // leading whitespace is indentation there and trimming it silently
+        // flattened every list in a note.
+        if line.trim().is_empty() {
             continue;
         }
-        if trimmed == "exit" || trimmed == "logout" {
+        let trimmed = line.trim();
+        if line.trim() == "exit" || line.trim() == "logout" {
             return ExitCode::from(state.last_exit);
         }
-        *state = run_line(state, trimmed);
+        // In the editor the line goes through whole; elsewhere a command does
+        // not want its surrounding whitespace.
+        let input = if state.login_state == "EDITING" { line.as_str() } else { trimmed };
+        *state = run_line(state, input);
         if interactive && state.login_state == "PROMPT" {
             print_prompt(state);
         }
