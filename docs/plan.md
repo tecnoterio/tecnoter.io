@@ -166,7 +166,7 @@ That work is already done, and it should not be undone by consolidating files.
 
 | Asset | Raw | Gzipped | Loaded by |
 |---|---:|---:|---|
-| `tecnoter_shell_bg.wasm` | 335,035 | 138,304 | every page that runs a shell |
+| `tecnoter_shell_bg.wasm` | 319,350 | 136,970 | every page that runs a shell |
 | `search_index.en.js` | 72,446 | 7,372 | `/search` only |
 | `elasticlunr.min.js` | 18,052 | 5,516 | `/search` only |
 | `terminal.css` | 18,517 | 5,243 | every page |
@@ -179,14 +179,33 @@ That work is already done, and it should not be undone by consolidating files.
 
 Four things are worth doing, in order of return:
 
-**The WebAssembly build is under-optimised.** `[profile.release]` sets
-`opt-level = "s"` and nothing else — no `lto`, no `panic = "abort"`, no
-`codegen-units = 1` — and `make build-wasm` runs `wasm-pack build` with no
-`wasm-opt` pass. For a WebAssembly target those four flags and one extra tool
-pass routinely take 15–30% off the binary, and this is the largest asset on the
-site, on every page. It is also the cheapest change on this list: edit four
-lines, run the build, compare `gzip -9` before and after. **Do this one first
-and measure it.**
+**The WebAssembly build was under-optimised — and the fix was worth a fifth of
+what this section originally claimed.** `[profile.release]` set
+`opt-level = "s"` and nothing else, and `make build-wasm` ran `wasm-pack build`
+with no `wasm-opt` pass. **Done:** `lto` and `codegen-units = 1`, plus a
+`wasm-opt -Oz` pass in the build that is skipped, not fatal, when binaryen is
+absent, so nobody needs a toolchain installed to see their own change.
+
+Measured, on the same machine, before and after:
+
+| | Raw | Gzipped |
+|---|---:|---:|
+| before | 338,120 | 139,915 |
+| after link-time optimisation | 323,133 | 137,281 |
+| after `wasm-opt -Oz` | 319,350 | 136,970 |
+| `panic = "abort"` | — | **29 bytes** |
+
+So **5.5% of the binary, 2.1% gzipped** — against the 15–30% this section first
+predicted, and the reason is worth recording: **gzip already collapses most of
+what the optimiser removes.** The optimiser produces a smaller, denser binary;
+compressed, it is barely a different amount of data to download. `panic =
+"abort"` was tried and left out: 29 bytes gzipped does not justify making a
+panic in a test fatal.
+
+The lesson is not "size is hard" — it is that **a byte count and a gzipped byte
+count are different questions, and the second is the one a visitor pays.** The
+same reasoning says the font below matters far more than this, because a font is
+new bytes rather than a denser arrangement of existing ones.
 
 **The font is the only external dependency, and it is in all seven templates.**
 Every template `<link>`s VT323 from `fonts.googleapis.com`, which means two
@@ -324,9 +343,10 @@ Naming these is as useful as naming the rest.
 
 1. **§3.1 Composition** — `|`, `>` and globs. Highest leverage, smallest diff,
    and it is what the BusyBox exercise actually argued for.
-2. **§3.7 Minimise, in the order given** — four lines of build flags on the
-   largest asset in the build, then the font out of seven templates. Both are
-   measured, both are certain, and the font is the gate on §3.8.
+2. **§3.7 Minimise, next item** — the build flags are done and were worth
+   2.1% gzipped, which is a fifth of what this plan predicted and the reason is
+   instructive. The font out of seven templates is next, it is a third-party
+   render-blocking request, and it is the gate on §3.8.
 3. **§3.4 Make it writable** — a guestbook command. It is the only item here
    that changes what the site *is* rather than how it works, and it is built
    almost entirely from machinery that already exists.

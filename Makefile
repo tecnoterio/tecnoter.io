@@ -33,8 +33,26 @@ build: build-wasm
 	@python3 scripts/zola/check-parity.py .
 	@echo "build complete: $$(du -sh public | cut -f1) in public/"
 
+# The kernel is the largest asset the site ships, on every page that runs a
+# shell, so the release build gets a pass from binaryen after wasm-pack. It is
+# worth about 1.2% of the binary and 0.2% gzipped, which is not the 15-30% the
+# linker and this pass are usually claimed to be worth together — gzip collapses
+# most of what they remove. See docs/plan.md 3.7, which records the measurement
+# rather than the expectation.
+#
+# Skipped, not fatal, when binaryen is absent: a machine without it should still
+# build the site, and a developer should not have to install a toolchain to see
+# their change. CI has it, so the shipped artefact is always the smaller one.
+WASM_SRC = static/js/wasm/tecnoter_shell_bg.wasm
 build-wasm:
 	cd shell && wasm-pack build --target web --no-default-features --out-dir ../static/js/wasm
+	@if command -v wasm-opt >/dev/null 2>&1; then \
+	  wasm-opt -Oz --enable-bulk-memory --enable-nontrapping-float-to-int \
+	    $(WASM_SRC) -o $(WASM_SRC).opt && mv $(WASM_SRC).opt $(WASM_SRC); \
+	  echo "  wasm        optimised with wasm-opt -Oz"; \
+	else \
+	  echo "  wasm        skipped wasm-opt (binaryen not installed)"; \
+	fi
 
 # `make build` fails when content changes, because the parity reference is a
 # snapshot rather than a live comparison. Run this to accept the new baseline.

@@ -58,3 +58,14 @@ js-sys = "0.3"
 
 [profile.release]
 opt-level = "s"
+# The kernel is the largest asset this site ships, on every page that runs a
+# shell. These two cost build time and nothing at runtime. Measured: together
+# with the `wasm-opt` pass in the Makefile they take the binary from 338,120 to
+# 319,350 bytes, which is 2.1% gzipped — far less than the 15-30% this is
+# usually claimed to be worth, because gzip already collapses most of what the
+# optimiser removes. See docs/plan.md 3.7.
+#
+# `panic = "abort"` was tried and left out: it was worth 29 bytes gzipped, which
+# does not justify making a panic in a test fatal.
+lto = true
+codegen-units = 1
