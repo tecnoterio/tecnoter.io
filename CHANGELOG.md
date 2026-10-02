@@ -9,7 +9,7 @@ the dates work landed, not releases.
 
 ## Unreleased — The shell moved into the kernel
 
-**Status: done. Verified by 31 Rust tests and 31 browser tests.**
+**Status: done. Verified by 191 Rust tests and 61 browser checks.**
 
 The terminal had two implementations of the same behaviour: the Rust shell that
 decides what a command does, and a JavaScript layer that decided the rest. Path
@@ -153,9 +153,10 @@ higher because typing `co` means `cd` or `cat` rather than `top`.
 backslashes work now. A quote-aware split existed in the JavaScript this replaced
 and had never been used by anything the shell dispatched.
 
-**`cd` distinguishes its two failures.** "No such directory" for a path that is
-not there, "Not a directory" for a path that is a file — which is what every
-other `cd` does, and what made the mistake hard to see.
+**`cd` distinguishes its two failures.** "No such file or directory" for a path
+that is not there, "Not a directory" for a path that is a file. The first is the
+wording a real shell uses — "No such directory" is the name of the syscall
+error, which is what the old message was reporting.
 
 **`cd`, `ls` and `cat` are honest about a fetch they cannot do.** On a terminal
 `cat` reads the same `index.json` the browser fetches, from the built site, so

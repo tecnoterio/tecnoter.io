@@ -14,7 +14,7 @@ the shell routes but the completer has never heard of fails a test.
 | Command | Description | Implementation |
 |:---|:---|:---|
 | `ls [-l] [path]` | List directory contents, long form with permissions | `fs.rs`, derived from state plus stored files |
-| `cd [path]` | Change directory. Distinguishes "no such directory" from "not a directory" | `fs.rs` |
+| `cd [path]` | Change directory. Distinguishes "no such file or directory" from "not a directory" | `fs.rs` |
 | `pwd` | Print the working directory | `state.cwd` |
 | `cat [file]` | Read a page as plain text, or a stored file | `http.rs` on the web, local files on the CLI |
 | `bat [file]` | Read a page with its Markdown formatting | `commands/bat.rs` + the build's `index.md` |
@@ -32,7 +32,8 @@ the shell routes but the completer has never heard of fails a test.
 - `bat` reads `public/<section>/<slug>/index.md` — the original Markdown, emitted
   alongside the JSON by `scripts/zola/build-index-json.py` — and renders it:
   headings with a rule, bullets, `**emphasis**` and `` `code` `` markers removed,
-  links and block quotes kept, wrapped to 80 columns.
+  links and block quotes kept, wrapped to whatever the terminal's current
+  width is — measured and handed to the shell, not assumed.
 
 `check-parity.py` only inspects `index.json`, so the `index.md` files are
 invisible to the content gate. They come from the same source, so they cannot
@@ -86,7 +87,7 @@ serialized on every keystroke. `ls` only needs the names, and those come from
 | `ansi` | A random ANSI art file |
 | `weather` | Simulated report (alias `climate`) |
 | `social [network]` | List links, or open one in the browser |
-| `mail [user]` / `msg` | Compose; the body is the next line |
+| `mail [username]` / `msg` | Start a compose; the next line is the body |
 | `ping` | Round-trip through the kernel |
 | `clear`, `exit` | Screen and session |
 

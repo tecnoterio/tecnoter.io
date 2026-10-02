@@ -222,19 +222,28 @@ prose did not change, the converter probably regressed.
 
 ## Adding a command
 
-1. `shell/src/commands/<name>.rs` with `pub fn handle(state, args) -> String`
-2. Register it in `shell/src/shell.rs`
-3. `cd shell && cargo build` to check
-4. `make build-wasm` to get it into the browser
-5. `make test` — a command that needs the network or a timer has to be checked
-   in the browser half, because `cargo test` cannot reach either
+1. `shell/src/commands/<name>.rs`
+2. **Add it to `shell/src/registry.rs`** — the same table `help`, `man` and the
+   argument check are generated from. Skipping this is how `help` came to
+   advertise a command nothing routed.
+3. Add the dispatch arm in `shell/src/shell.rs`
+4. `cd shell && cargo test` to check
+5. `make test` — a command that needs the network or a timer has to be checked in
+   the browser half, because `cargo test` cannot reach either
+
+`handle` does not have one shape: most take `(state, args)`, some take only
+`state` or only `args`, `cd` returns a struct because the caller needs the new
+working directory, and `bat` returns lines because it renders a document. The
+registry entry is what the rest of the shell reads, so it matters more than the
+signature.
 
 ## Testing
 
 `make test` is two halves:
 
-- `cargo test` — pure logic: path resolution, the filesystem, completion,
-  escaping, history walking. 31 tests.
+- `cargo test` — the pure logic: the filesystem, completion, escaping, the
+  argument check, exit statuses, the cell grid, the clock. 191 tests, none of
+  which need a browser.
 - `tests/kernel-smoke.html` driven by `tests/run-kernel-smoke.py` — the same
   kernel loaded in headless chromium, with no terminal UI attached, so it can
   check anything that needs a real `window`. The kernel is stateless: it takes
