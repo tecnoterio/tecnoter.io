@@ -39,6 +39,10 @@ export const state = {
   version: "2.0.26-LNX",
   history: savedHistory,
   histIndex: -1,
+  // The exit status of the last command, mirrored from the shell. It has to be
+  // in the initial object: a key that only appears in a reply is not here when
+  // the first command runs, and the state is deserialised from this object.
+  lastExit: 0,
   tabCount: 0,
   loginTimeout: null,
   loginTicker: null,
