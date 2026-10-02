@@ -44,8 +44,45 @@ export function print(line = "", type = "") {
   return p;
 }
 
+/**
+ * The prompt as plain text.
+ *
+ * This is what gets echoed into the scrollback when a command is run, and
+ * scrollback is written with `textContent`. It used to be one function returning
+ * a string of `<span>` elements, which the display used to render as markup and
+ * now faithfully showed as text — so every command the visitor ran printed
+ * `<span class="ps1-user">guest</span>` at them. Two representations, because
+ * they have two destinations: this one for the log, `renderPrompt` below for the
+ * live prompt.
+ */
 export function getPS1() {
-  return `<span class="ps1-user">${state.currentUser}</span><span class="ps1-at">@</span><span class="ps1-host">tecnoter.io</span><span class="ps1-colon">:</span><span class="ps1-path">${state.cwd}</span><span class="ps1-symbol">$</span>`;
+  return `${state.currentUser}@tecnoter.io:${state.cwd}$`;
+}
+
+/**
+ * The live prompt, built as DOM nodes rather than as a markup string.
+ *
+ * The spans are what colour the user, the host and the path differently, and
+ * they were produced by assigning `innerHTML` to an element the display already
+ * writes with `textContent` — the same channel carrying two different kinds of
+ * content, which is how the tags ended up on the screen. Building the nodes
+ * directly keeps `innerHTML` out of the terminal entirely.
+ */
+function renderPrompt() {
+  const part = (className, text) => {
+    const span = document.createElement("span");
+    span.className = className;
+    span.textContent = text;
+    return span;
+  };
+  promptElement.replaceChildren(
+    part("ps1-user", state.currentUser),
+    part("ps1-at", "@"),
+    part("ps1-host", "tecnoter.io"),
+    part("ps1-colon", ":"),
+    part("ps1-path", state.cwd),
+    part("ps1-symbol", "$"),
+  );
 }
 
 /**
@@ -63,29 +100,41 @@ function applyInputMode() {
   if (input) input.autocomplete = wantsMask ? "off" : input.getAttribute("autocomplete") || "off";
 }
 
+/** A prompt that is one styled phrase, with no markup involved. */
+function setPrompt(text, className) {
+  const span = document.createElement("span");
+  span.className = className;
+  span.textContent = text;
+  promptElement.replaceChildren(span);
+}
+
 export function updatePrompt() {
   if (!initCheck()) return;
   applyInputMode();
   
+  // Every prompt is text. The ones with a class are built as nodes; the rest are
+  // plain strings, which is what they always were underneath the markup.
   if (state.loginState === "PROMPT") {
-    promptElement.innerHTML = getPS1();
+    renderPrompt();
   } else if (state.loginState === "LOGIN") {
-    promptElement.innerHTML = "tecnoter login: ";
+    promptElement.textContent = "tecnoter login: ";
   } else if (state.loginState === "PASSWORD") {
-    promptElement.innerHTML = "Password: ";
+    promptElement.textContent = "Password: ";
   } else if (state.loginState.startsWith("BBS")) {
-    promptElement.innerHTML = `<span class="bbs-prompt">BBS Selection (1-${state.posts.length || 0}, Q to Quit, M for Menu):</span> `;
+    const span = document.createElement("span");
+    span.className = "bbs-prompt";
+    span.textContent = `BBS Selection (1-${state.posts.length || 0}, Q to Quit, M for Menu):`;
+    promptElement.replaceChildren(span, " ");
   } else if (state.loginState === "EDITING") {
-    const name = state.editor?.name || "scratch";
-    promptElement.textContent = `editing ${name} > `;
+    promptElement.textContent = `editing ${state.editor?.name || "scratch"} > `;
   } else if (state.loginState === "MESSAGE") {
-    promptElement.innerHTML = `<span class="sysop-prompt">Message to Admin:</span> `;
+    setPrompt("Message to Admin:", "sysop-prompt");
   } else if (state.loginState === "MAIL") {
-    promptElement.innerHTML = `<span class="sysop-prompt">Mail to ${state.mailRecipient}:</span> `;
+    setPrompt(`Mail to ${state.mailRecipient}:`, "sysop-prompt");
   } else if (state.loginState === "UNINITIALIZED") {
-    promptElement.innerHTML = `<span class="bbs-title">READY. CLICK TO ENGAGE.</span>`;
+    setPrompt("READY. CLICK TO ENGAGE.", "bbs-title");
   } else {
-    promptElement.innerHTML = "";
+    promptElement.textContent = "";
   }
 }
 
