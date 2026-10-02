@@ -4,6 +4,39 @@ import { populateHubPosts } from '/js/fbui.js';
 
 let run;
 
+/**
+ * Clear the inline suggestion.
+ *
+ * Module scope, not inside `initListeners`, because `setInputValue` needs it and
+ * `setInputValue` is called from places that run before the listeners exist —
+ * a scoped copy would have been a ReferenceError waiting for the first Tab.
+ */
+function clearSuggestion() {
+  if (suggestionElement) suggestionElement.textContent = "";
+}
+
+/**
+ * Recompute the inline suggestion for whatever is in the input now.
+ *
+ * Called from the `input` event and from every path that rewrites the line
+ * without firing one. A suggestion that outlives the text it was computed from
+ * is not a cosmetic problem: pressing Right afterwards appends the stale
+ * remainder to whatever is on screen by then, which is how a recalled history
+ * entry could end up carrying the tail of a command from before it.
+ */
+function triggerSuggestion() {
+  if (!suggestionElement || state.loginState !== "PROMPT" || !input.value) {
+    clearSuggestion();
+    return;
+  }
+  const remainder = suggestFor(input.value);
+  if (remainder) {
+    suggestionElement.textContent = remainder;
+  } else {
+    clearSuggestion();
+  }
+}
+
 /** Write a decision the kernel has already made into the input. */
 function applyCompletion(result) {
   if (result.action === "insert" || result.action === "prefix") {
@@ -16,9 +49,24 @@ function applyCompletion(result) {
   }
 }
 
+/**
+ * Put a value in the input without firing an `input` event.
+ *
+ * Every path through here has to leave the ghost correct, because the ghost is
+ * derived from the text and this bypasses the only event that recomputes it.
+ * The first version did not, and the symptom was a suggestion belonging to a
+ * line that no longer existed: type `cat /pages/al`, see a ghost, press Tab,
+ * and the completed line was `cat /pages/alp` with a stale `p` still drawn
+ * after it. It read as a suggestion that made no sense, which is exactly what
+ * it was.
+ */
 function setInputValue(value) {
   input.value = value;
   input.style.width = Math.max(1, value.length) + "ch";
+  clearSuggestion();
+  // Recompute rather than clear: after a Tab the new line may itself have a
+  // ghost, and after ArrowUp it may have a different one entirely.
+  triggerSuggestion();
 }
 
 // Global Engagement Listener (Top Level - always active)
@@ -45,25 +93,6 @@ export function initListeners(handlers) {
     run = module.run;
   });
   const { onLogout, onLogin } = handlers;
-
-  function clearSuggestion() {
-    if (suggestionElement) suggestionElement.textContent = "";
-  }
-
-  function triggerSuggestion() {
-    if (!suggestionElement || state.loginState !== "PROMPT" || !input.value) {
-      clearSuggestion();
-      return;
-    }
-    const remainder = suggestFor(input.value);
-    // Only show a completion that extends what is already typed; the kernel
-    // returns the remainder, and an empty one means there is nothing to add.
-    if (remainder) {
-      suggestionElement.textContent = remainder;
-    } else {
-      clearSuggestion();
-    }
-  }
 
   function setSystemMode(mode) {
     state.systemMode = mode;
@@ -306,9 +335,16 @@ export function initListeners(handlers) {
           if (suggestionElement && suggestionElement.textContent) {
             e.preventDefault();
             setInputValue(input.value + suggestionElement.textContent);
-            clearSuggestion();
             return;
           }
+        }
+        if (e.key === "ArrowLeft") {
+          // The ghost is drawn after the input box, so it is only true while the
+          // caret is at the end. Moving the caret left leaves it pointing at a
+          // suggestion that no longer sits where the next character will go, and
+          // ArrowRight would then append the remainder to the end of the line
+          // rather than at the caret. Clear it and let the caret move.
+          clearSuggestion();
         }
       }
     });

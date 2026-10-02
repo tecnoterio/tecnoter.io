@@ -281,6 +281,87 @@ test('display', { concurrency: false }, async (t) => {
       assert.equal(result.completed, 'whoami ');
     });
 
+    // The suggestion is a separate element beside the input, and nothing
+    // asserted on it. So a suggestion that outlived the line it was computed
+    // from went unnoticed: press Tab and the completed line still had the old
+    // remainder drawn after it. These read `#suggestion` directly, which
+    // nothing did before.
+    await t.test('the inline suggestion shows the remainder and Tab clears it', async () => {
+      const result = await onPage('/', async () => {
+        await bootTerminal();
+        const input = document.getElementById('input');
+        const ghost = document.getElementById('suggestion');
+        const type = (text) => { input.value = text; input.dispatchEvent(new Event('input')); };
+        const key = (k) => input.dispatchEvent(
+          new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+
+        type('whoa');
+        await sleep(200);
+        const shown = ghost.textContent;
+        key('Tab');
+        await sleep(200);
+        return { shown, line: input.value, ghostAfterTab: ghost.textContent };
+      });
+      assert.equal(result.shown, 'mi', 'the ghost should be the remainder of whoami');
+      assert.equal(result.line, 'whoami ', 'Tab should have completed the command');
+      assert.equal(result.ghostAfterTab, '', 'the ghost outlived the line it belonged to');
+    });
+
+    await t.test('a recalled history entry does not inherit the previous ghost', async () => {
+      const result = await onPage('/', async () => {
+        await bootTerminal();
+        const input = document.getElementById('input');
+        const ghost = document.getElementById('suggestion');
+        const type = (text) => { input.value = text; input.dispatchEvent(new Event('input')); };
+        const key = (k) => input.dispatchEvent(
+          new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+
+        // Run something, so there is history to walk back to.
+        type('whoami');
+        await sleep(150);
+        key('Enter');
+        await sleep(400);
+
+        type('whoa');
+        await sleep(200);
+        const beforeWalk = ghost.textContent;
+        key('ArrowUp');
+        await sleep(200);
+        return { beforeWalk, afterWalk: ghost.textContent, line: input.value };
+      });
+      assert.equal(result.beforeWalk, 'mi', 'the ghost should have been showing');
+      assert.notEqual(result.afterWalk, 'mi',
+        'a recalled command carried the ghost computed for the line before it');
+    });
+
+    await t.test('a shouted command gets no ghost but still completes', async () => {
+      const result = await onPage('/', async () => {
+        await bootTerminal();
+        const input = document.getElementById('input');
+        const ghost = document.getElementById('suggestion');
+        input.value = 'WHOA';
+        input.dispatchEvent(new Event('input'));
+        await sleep(200);
+        const shown = ghost.textContent;
+        input.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+        await sleep(200);
+        return { shown, line: input.value };
+      });
+      assert.equal(result.shown, '', 'a lowercase tail on a shouted command reads as nonsense');
+      assert.equal(result.line, 'whoami ', 'but Tab should still complete it');
+    });
+
+    await t.test('the block cursor sits before the suggestion', async () => {
+      // The other order drew the cursor past the end of the offered text, which
+      // looked like the completion had already been accepted.
+      const order = await onPage('/', async () => {
+        await bootTerminal();
+        return [...document.getElementById('input-line').children].map((el) => el.id);
+      });
+      assert.deepEqual(order, ['prompt', 'input', 'cursor', 'suggestion']);
+    });
+
     await t.test('the terminal fills the width it is given', async () => {
       // The output column used to be pinned to 80ch while the shell drew its
       // frames to the width it was told about, and the browser wrapped them.

@@ -10,8 +10,13 @@
        or named explicitly. #}
     <input id="input" type="text" autofocus autocomplete="off" spellcheck="false"
            aria-label="Terminal command" aria-describedby="prompt">
-    <span id="suggestion" aria-hidden="true"></span>
+    {# The block cursor comes before the suggestion, not after it. It is drawn
+       where the next character would go, so with a ghost showing it belongs
+       between what has been typed and what is being offered. The other order
+       put the cursor past the end of the offered text, which read as though the
+       line had already accepted the completion. #}
     <span id="cursor" aria-hidden="true"></span>
+    <span id="suggestion" aria-hidden="true"></span>
   </div>
 </div>
 

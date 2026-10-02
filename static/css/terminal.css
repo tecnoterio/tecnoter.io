@@ -197,11 +197,35 @@ input:focus ~ #cursor {
   animation: cursor-blink 1s step-end infinite;
 }
 
+/*
+  The inline suggestion: the rest of a completion the kernel has decided on,
+  drawn faintly after the input.
+
+  It is a flex sibling placed after the input box, not anchored to the caret,
+  and the input is sized in `ch` from the value's length — so it lines up only
+  because the caret is normally at the end. Anything that moves the caret
+  desynchronises it, which is why `ArrowLeft` is intercepted in the display
+  rather than left to the browser.
+
+  It also has to restyle with the rest of the terminal. The mode rules below
+  colour the input and the prompt; without matching rules for this, a green or
+  black-and-white terminal showed an amber ghost, which is the one colour on
+  screen that belonged to neither theme.
+*/
 #suggestion {
   color: #ffb000;
   opacity: 0.3;
   pointer-events: none;
   margin-left: 2px;
+}
+
+body.mode-green #suggestion { color: #00ff66; }
+body.mode-bw #suggestion { color: #fff; opacity: 0.45; }
+
+@media (forced-colors: active) {
+  /* Opacity is not how a forced-colours user is told anything, and a 30%
+     ghost is very close to invisible on some backgrounds. */
+  #suggestion { opacity: 1; color: GrayText; }
 }
 
 /* HARDWARE CONTROLS */

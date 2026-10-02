@@ -10,7 +10,12 @@ fn command_names() -> Vec<&'static str> {
 }
 
 /// Commands that take a path, so their argument completes against the filesystem.
-const PATH_COMMANDS: [&str; 3] = ["ls", "cat", "cd"];
+///
+/// `bat` resolves a page exactly as `cat` does, and `edit` and `rm` name files
+/// the same tree holds, so all three complete. The previous list of three made
+/// `cat /pages/al` complete and `bat /pages/al` do nothing, which reads as the
+/// shell picking favourites rather than as a rule.
+const PATH_COMMANDS: [&str; 6] = ["ls", "cat", "cd", "bat", "edit", "rm"];
 
 /// What a Tab press should do. The display applies it; it does not decide it.
 #[derive(Serialize)]
@@ -32,21 +37,44 @@ impl Completion {
 
 /// A path argument broken into the pieces completion needs.
 struct PathArg<'a> {
-    command: &'a str,
-    /// e.g. "/posts/" — empty when completing against the current directory.
+    /// The command word, lowercased, checked against `PATH_COMMANDS`.
+    command: String,
+    /// Everything before the path token, reproduced verbatim when rebuilding the
+    /// line. `ls -l /po` has to come back as `ls -l /po...`, not `ls /po...`,
+    /// so the flags in front of the path are part of the argument, not noise.
+    head: &'a str,
+    /// e.g. "/pages/" — empty when completing against the current directory.
     dir: &'a str,
     /// e.g. "he" — the partial entry name.
     tail: &'a str,
 }
 
-/// "ls /po" -> { command: "ls", dir: "/", tail: "po" }
-/// "ls "    -> { command: "ls", dir: "",   tail: ""   }
+/// "ls -l /po" -> { command: "ls", head: "ls -l ", dir: "/", tail: "po" }
+/// "ls "       -> None, because the last token is a flag and not a path
+/// "cat he"    -> { command: "cat", head: "cat ", dir: "",   tail: "he"   }
 fn split_path_arg(text: &str) -> Option<PathArg<'_>> {
     let (command, rest) = text.split_once(' ')?;
-    match rest.rfind('/') {
-        Some(idx) => Some(PathArg { command, dir: &rest[..idx + 1], tail: &rest[idx + 1..] }),
-        None => Some(PathArg { command, dir: "", tail: rest }),
+    // The path being typed is the last word, because there is no cursor
+    // position to complete at and a line is typed left to right. Splitting on
+    // the *first* space instead meant `ls -l /po` searched a directory called
+    // "-l /", which is not a thing, and silently found nothing.
+    let token_start = rest.rfind(' ').map(|i| i + 1).unwrap_or(0);
+    let token = &rest[token_start..];
+    if token.is_empty() || token.starts_with('-') {
+        return None;
     }
+    Some(PathArg {
+        command: command.to_lowercase(),
+        head: &text[..text.len() - token.len()],
+        dir: match token.rfind('/') {
+            Some(idx) => &token[..idx + 1],
+            None => "",
+        },
+        tail: match token.rfind('/') {
+            Some(idx) => &token[idx + 1..],
+            None => token,
+        },
+    })
 }
 
 /// The directory a path argument is being completed within.
@@ -62,6 +90,14 @@ fn search_dir(state: &SystemState, arg: &PathArg) -> String {
 /// word nor the directory prefix is included: the shared-prefix arithmetic
 /// would otherwise count them, and `complete` puts both back when it builds a
 /// line.
+///
+/// Matching is case-sensitive, on purpose and against the obvious temptation to
+/// make it otherwise. A path names a thing in the filesystem, and this shell
+/// has a real one: `ls /POSTS` fails exactly as it would on a disk, because the
+/// directory is `/posts`. Completing `/POSTS` to `/posts/` would offer a
+/// correction the shell then refuses to run, which is worse than offering
+/// nothing. Command words are the opposite case — they are names the shell
+/// dispatches on after lowercasing, so they complete in any case.
 fn path_matches(state: &SystemState, arg: &PathArg) -> Vec<String> {
     fs::get_directory_contents(state, &search_dir(state, arg))
         .unwrap_or_default()
@@ -86,13 +122,13 @@ enum Choice {
     List(Vec<String>),
 }
 
-fn choose(matches: &[String], tab_count: i32, current_len: usize) -> Choice {
+fn choose(matches: &[String], tab_count: i32, current_chars: usize) -> Choice {
     match matches.len() {
         0 => Choice::None,
         1 => Choice::One(matches[0].clone()),
         _ => {
             let common = common_prefix(matches);
-            if common.len() > current_len {
+            if common.chars().count() > current_chars {
                 Choice::Prefix(common)
             } else if tab_count >= 1 {
                 // One press is enough to reach the listing. `tab_count` counts
@@ -109,6 +145,19 @@ fn choose(matches: &[String], tab_count: i32, current_len: usize) -> Choice {
     }
 }
 
+/// Command words that start with what was typed, ignoring case.
+///
+/// The shell dispatches on a lowercased command name, so `WHOAMI` runs and a
+/// completion that refused it would be refusing something that works.
+fn command_matches(typed: &str) -> Vec<String> {
+    let needle = typed.to_lowercase();
+    command_names()
+        .into_iter()
+        .filter(|c| c.to_lowercase().starts_with(&needle))
+        .map(|c| c.to_string())
+        .collect()
+}
+
 /// The inline completion shown beside the cursor while typing: the remainder of
 /// the single best match, or empty when the input is already as complete as it
 /// gets.
@@ -122,24 +171,27 @@ pub fn suggest(state: &SystemState, input: &str) -> String {
     // shown rather than the first one: typing "m" with six commands in play is
     // not a request to be handed "mail".
     if !text.contains(' ') {
-        let prefix = text.to_lowercase();
-        let matches: Vec<String> = command_names()
-            .into_iter()
-            .filter(|c| c.starts_with(&prefix))
-            .map(|c| c.to_string())
-            .collect();
+        // No ghost for a command typed in capitals. The suggestion is appended
+        // to what is already on screen, so `WHOA` was offered `mi` and the line
+        // read `WHOAmi` — a lowercase tail bolted onto a shouted command, which
+        // is worse than no suggestion at all. Tab still completes it; the shell
+        // runs the lowercase form regardless.
+        if text.chars().any(|c| c.is_uppercase()) {
+            return String::new();
+        }
+        let matches = command_matches(text);
         let best = match matches.len() {
             1 => matches[0].clone(),
             n if n > 1 => common_prefix(&matches),
             _ => return String::new(),
         };
-        return remainder(&best, &prefix);
+        return remainder(&best, text.chars().count());
     }
 
     // Completing a path argument, same rule: the common part rather than a
     // guess, because the suggestion is applied without confirmation.
     let arg = match split_path_arg(text) {
-        Some(arg) if PATH_COMMANDS.contains(&arg.command) => arg,
+        Some(arg) if PATH_COMMANDS.contains(&arg.command.as_str()) => arg,
         _ => return String::new(),
     };
     let mut matches = path_matches(state, &arg);
@@ -149,17 +201,19 @@ pub fn suggest(state: &SystemState, input: &str) -> String {
         n if n > 1 => common_prefix(&matches),
         _ => return String::new(),
     };
-    remainder(&best, arg.tail)
+    remainder(&best, arg.tail.chars().count())
 }
 
-/// What `typed` still needs to become `full`. Empty when `full` adds nothing,
-/// which includes the case where the candidates share nothing past `typed`.
-fn remainder(full: &str, typed: &str) -> String {
-    if full.len() > typed.len() {
-        full[typed.len()..].to_string()
-    } else {
-        String::new()
-    }
+/// What `full` still needs to become `full`, having typed `typed_chars`
+/// characters of it.
+///
+/// Counted in characters and cut with `chars().skip`, never sliced at a byte
+/// offset. The old version sliced `full[typed.len()..]` where `typed` had been
+/// lowercased first, which is only the right offset while the input is
+/// lowercase ASCII: a case mapping that changes byte length lands the cut inside
+/// a character.
+fn remainder(full: &str, typed_chars: usize) -> String {
+    full.chars().skip(typed_chars).collect()
 }
 
 /// Resolve a Tab press. `tab_count` is how many times Tab has already been hit
@@ -171,14 +225,9 @@ pub fn complete(state: &SystemState, input: &str, tab_count: i32) -> Completion 
     }
 
     if !text.contains(' ') {
-        let prefix = text.to_lowercase();
-        let matches: Vec<String> = command_names()
-            .into_iter()
-            .filter(|c| c.starts_with(&prefix))
-            .map(|c| c.to_string())
-            .collect();
+        let matches = command_matches(text);
 
-        return match choose(&matches, tab_count, text.len()) {
+        return match choose(&matches, tab_count, text.chars().count()) {
             Choice::None => Completion::none(),
             // A command is never a directory, so it always takes a space.
             Choice::One(cmd) => Completion {
@@ -196,25 +245,25 @@ pub fn complete(state: &SystemState, input: &str, tab_count: i32) -> Completion 
     }
 
     let arg = match split_path_arg(text) {
-        Some(arg) if PATH_COMMANDS.contains(&arg.command) => arg,
+        Some(arg) if PATH_COMMANDS.contains(&arg.command.as_str()) => arg,
         _ => return Completion::none(),
     };
     let mut matches = path_matches(state, &arg);
     matches.sort();
 
-    match choose(&matches, tab_count, arg.tail.len()) {
+    match choose(&matches, tab_count, arg.tail.chars().count()) {
         Choice::None => Completion::none(),
         Choice::One(entry) => {
             let trailing = if is_directory(state, &arg, &entry) { "/" } else { " " };
             Completion {
                 action: "insert",
-                value: format!("{} {}{}{}", arg.command, arg.dir, entry, trailing),
+                value: format!("{}{}{}{}", arg.head, arg.dir, entry, trailing),
                 items: Vec::new(),
             }
         }
         Choice::Prefix(common) => Completion {
             action: "prefix",
-            value: format!("{} {}{}", arg.command, arg.dir, common),
+            value: format!("{}{}{}", arg.head, arg.dir, common),
             items: Vec::new(),
         },
         Choice::List(items) => Completion { action: "list", value: String::new(), items },
@@ -412,5 +461,104 @@ mod tests {
         let state = SystemState::default();
         // "m" has candidates but nothing to add past the "m".
         assert_eq!(suggest(&state, "m"), "");
+    }
+
+    // --- the defects a person reported as "a ghost that makes no sense" ---
+
+    #[test]
+    fn a_shouted_command_is_offered_no_ghost() {
+        // The suggestion is appended to what is on screen, so "WHOA" was
+        // offered "mi" and the line read "WHOAmi". A lowercase tail on a
+        // shouted command says nothing useful, so there is no ghost at all.
+        let state = SystemState::default();
+        assert_eq!(suggest(&state, "WHOA"), "");
+        assert_eq!(suggest(&state, "Cat"), "");
+    }
+
+    #[test]
+    fn a_shouted_command_still_completes_with_tab() {
+        // Suppressing the ghost is not suppressing the completion: the shell
+        // runs a lowercased command name, so "WHOA" is something it can run.
+        let result = complete(&SystemState::default(), "WHOA", 0);
+        assert_eq!(result.action, "insert");
+        assert_eq!(result.value, "whoami ");
+    }
+
+    #[test]
+    fn a_shouted_command_word_still_completes_its_path() {
+        // The command is a name the shell dispatches on after lowercasing, so
+        // "CAT /posts/hel" completes. What was typed before the path is left
+        // exactly as typed — completion finishes the token under the cursor and
+        // rewrites nothing the person did not ask it to.
+        let state = state_with_one_post();
+        assert_eq!(complete(&state, "CAT /posts/hel", 0).value, "CAT /posts/hello ");
+    }
+
+    #[test]
+    fn a_path_in_the_wrong_case_offers_nothing() {
+        // The other half of that rule, asserted so it cannot be "fixed" into
+        // completing a path the filesystem would then refuse: `ls /POSTS` fails,
+        // so the completion has nothing to offer either.
+        let state = state_with_one_post();
+        assert_eq!(complete(&state, "cat /POSTS/hel", 0).action, "none");
+    }
+
+    #[test]
+    fn a_non_ascii_prefix_is_cut_on_a_character_boundary() {
+        // The old remainder sliced at a byte offset computed from a lowercased
+        // copy of the input. Some case mappings change byte length, which put
+        // the cut inside a character.
+        let state = SystemState::default();
+        // No panic, and nothing invented: no command starts with this.
+        assert_eq!(suggest(&state, "İ"), "");
+    }
+
+    #[test]
+    fn every_command_that_takes_a_path_completes_one() {
+        // `PATH_COMMANDS` is hand-written, and it had drifted from what the
+        // commands actually do: `cat /pages/al` completed and `bat /pages/al`
+        // did nothing, for no reason a user could see. There is no way to infer
+        // from the command table which commands read the filesystem, so this
+        // asserts the specific ones and would fail the moment one is left out of
+        // a list somebody has to remember to update.
+        for command in ["cat", "bat", "ls", "cd", "edit", "rm"] {
+            assert!(
+                PATH_COMMANDS.contains(&command),
+                "{} takes a path and is not in PATH_COMMANDS",
+                command
+            );
+        }
+    }
+
+    #[test]
+    fn a_command_that_takes_no_path_is_not_given_one() {
+        // The other direction, so the list cannot simply grow to everything:
+        // offering a path for a command that cannot use one is the same defect
+        // pointed the other way.
+        for command in ["whoami", "fortune", "uptime", "date"] {
+            assert!(
+                !PATH_COMMANDS.contains(&command),
+                "{} takes no path and should not complete one",
+                command
+            );
+        }
+    }
+
+    #[test]
+    fn a_flag_before_a_path_does_not_hide_it() {
+        // `ls -l /po` used to search a directory called "-l /", which is not a
+        // thing, so it silently found nothing. The flag has to survive into the
+        // rebuilt line as well.
+        let state = SystemState::default();
+        let result = complete(&state, "ls -l /posts", 0);
+        assert_eq!(result.action, "insert");
+        assert_eq!(result.value, "ls -l /posts/");
+    }
+
+    #[test]
+    fn a_lone_flag_is_not_completed_as_a_path() {
+        let state = SystemState::default();
+        assert_eq!(complete(&state, "ls -l", 0).action, "none");
+        assert_eq!(suggest(&state, "ls -l"), "");
     }
 }
