@@ -119,6 +119,23 @@ fn numeric(digits: &str) -> Option<char> {
     char::from_u32(code)
 }
 
+/// The largest index at or below `max` that is not inside a character.
+///
+/// `str::floor_char_boundary` is not stable, and the slice a caller makes with
+/// it panics if it lands mid-character — which is how a non-ASCII response could
+/// take the kernel down. Two commands need this, so it lives here rather than
+/// being written twice.
+pub fn floor_char_boundary(s: &str, max: usize) -> usize {
+    if s.len() <= max {
+        return s.len();
+    }
+    let mut index = max;
+    while index > 0 && !s.is_char_boundary(index) {
+        index -= 1;
+    }
+    index
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -149,6 +166,16 @@ mod tests {
         assert_eq!(decode_entities("&#8217;"), "’");
         assert_eq!(decode_entities("&#x2019;"), "’");
         assert_eq!(decode_entities("&#65;"), "A");
+    }
+
+    #[test]
+    fn a_character_boundary_never_splits_a_character() {
+        let text = "日本語のテキスト";
+        for max in 0..text.len() {
+            let cut = floor_char_boundary(text, max);
+            assert!(text.is_char_boundary(cut), "max {} gave {}", max, cut);
+            assert!(cut <= max);
+        }
     }
 
     #[test]

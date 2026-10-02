@@ -18,7 +18,7 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> String {
         url.clone(),
         move |body| {
             if body.len() > MAX_BODY {
-                let cut = floor_char_boundary(&body, MAX_BODY);
+                let cut = crate::text::floor_char_boundary(&body, MAX_BODY);
                 ui::say(&format!("{}... [TRUNCATED]", &body[..cut]));
             } else {
                 ui::say(&body);
@@ -36,22 +36,10 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> String {
     "Establishing uplink...".to_string()
 }
 
-/// A byte index that is not mid-character, so slicing cannot panic on the
-/// non-ASCII content `curl` can legitimately return.
-fn floor_char_boundary(s: &str, max: usize) -> usize {
-    if s.len() <= max {
-        return s.len();
-    }
-    let mut idx = max;
-    while idx > 0 && !s.is_char_boundary(idx) {
-        idx -= 1;
-    }
-    idx
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::text::floor_char_boundary;
 
     #[test]
     fn truncation_does_not_split_a_multibyte_character() {

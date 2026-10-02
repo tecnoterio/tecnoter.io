@@ -155,8 +155,30 @@ fn the_exit_status_is_readable_as_dollar_question() {
 #[wasm_bindgen_test]
 fn a_directory_lists_the_same_way_it_does_on_a_terminal() {
     let mut shell = Shell::new();
-    assert_eq!(shell.out("ls /"), "categories  pages  posts  tags");
+    // Single spaces, as ls prints them.
+    assert_eq!(shell.out("ls /"), "categories pages posts tags");
     assert_eq!(shell.out("ls /posts"), "node-architecture");
+}
+
+#[wasm_bindgen_test]
+fn a_listing_is_laid_out_at_the_width_the_shell_was_given() {
+    // ls used to join every entry onto one line however many there were, which
+    // a terminal cannot lay out.
+    let mut shell = Shell::new();
+    for cols in [20usize, 40, 120] {
+        shell.state.cols = cols;
+        let listing = shell.out("ls /");
+        assert!(!listing.is_empty(), "nothing listed at {} columns", cols);
+        for line in listing.lines() {
+            assert!(
+                line.chars().count() <= cols.max(20),
+                "at {} columns, a line of {}: {:?}",
+                cols,
+                line.chars().count(),
+                line
+            );
+        }
+    }
 }
 
 #[wasm_bindgen_test]
