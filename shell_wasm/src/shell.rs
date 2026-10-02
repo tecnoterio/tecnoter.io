@@ -104,14 +104,14 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                 state.login_state = "BOOT".to_string();
                 return ProcessResult {
                     lines: vec![
-                        WasmLine { text: "TECNOTER.IO(TM) CORE SYSTEM".to_string(), line_type: "regular".to_string() },
+                        WasmLine { text: "TECNOTERIO(TM) CORE SYSTEM".to_string(), line_type: "regular".to_string() },
                         WasmLine { text: "".to_string(), line_type: "regular".to_string() },
                         WasmLine { text: "LOADING SYSTEM MODULES...".to_string(), line_type: "regular".to_string() },
                         WasmLine { text: "NET_STACK: TCP/IP v6 READY".to_string(), line_type: "regular".to_string() },
                         WasmLine { text: "SSH_DAEMON: LISTENING ON PORT 22".to_string(), line_type: "regular".to_string() },
                         WasmLine { text: "HTTP_DAEMON: READY".to_string(), line_type: "regular".to_string() },
                         WasmLine { text: "".to_string(), line_type: "regular".to_string() },
-                        WasmLine { text: "CONNECTING TO TECNOTER NETWORK...".to_string(), line_type: "regular".to_string() },
+                        WasmLine { text: "CONNECTING TO TECNOTERIO NETWORK...".to_string(), line_type: "regular".to_string() },
                         WasmLine { text: "CARRIER 14400 / ARQ / V.32bis".to_string(), line_type: "regular".to_string() },
                         WasmLine { text: "CONNECT 14400/REL - CD 1".to_string(), line_type: "regular".to_string() },
                         WasmLine { text: "PROTOCOL: LAP-M".to_string(), line_type: "regular".to_string() },

@@ -28,7 +28,7 @@ pub mod grid;
 pub mod screen_api;
 pub mod charset;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct WasmLine {
     pub text: String,

@@ -128,6 +128,13 @@ pub struct SystemState {
     pub cols: usize,
 }
 
+/// One logged-on session, as `who` reports it.
+pub struct Session {
+    pub user: String,
+    pub line: String,
+    pub from: String,
+}
+
 /// Eighty columns, for a caller that has not measured. The classic terminal
 /// size, and the one the content was laid out against.
 pub const fn default_cols() -> usize {
@@ -135,6 +142,28 @@ pub const fn default_cols() -> usize {
 }
 
 impl SystemState {
+    /// The sessions the node reports as online.
+    ///
+    /// One list, because three commands used to report three different numbers:
+    /// `who` listed two, `uptime` said four, and `stats` computed something
+    /// unrelated to either. A visitor comparing them saw a contradiction.
+    pub fn online_sessions(&self) -> Vec<Session> {
+        let mut sessions = vec![Session {
+            user: self.current_user.clone(),
+            line: "tty1".to_string(),
+            from: "127.0.0.1".to_string(),
+        }];
+        for (user, line, from) in [
+            ("sysop", "pts/0", "remote.uplink"),
+            ("wizard", "pts/1", "127.0.0.2"),
+        ] {
+            if self.current_user != user {
+                sessions.push(Session { user: user.to_string(), line: line.to_string(), from: from.to_string() });
+            }
+        }
+        sessions
+    }
+
     /// Remember a command, trimming the oldest past `MAX_HISTORY`.
     pub fn push_history(&mut self, line: &str) {
         if line.is_empty() {

@@ -156,6 +156,20 @@ pub fn snapshot() -> BTreeMap<String, String> {
     list().into_iter().filter_map(|n| read(&n).map(|b| (n, b))).collect()
 }
 
+/// Point the command-line store at a directory that does not exist, so a test
+/// sees an empty store.
+///
+/// Unit tests must not read whatever files happen to be on the machine: `ls` at
+/// the root includes the visitor's own files, so a note left behind by a manual
+/// run made a listing test fail for a reason that had nothing to do with the
+/// code. Set once per test binary, because the directory is a `OnceLock`.
+#[cfg(all(test, not(target_arch = "wasm32")))]
+pub fn use_empty_store() {
+    let path = std::env::temp_dir().join("tecnoter-tests-empty-store");
+    let _ = std::fs::remove_dir_all(&path);
+    cli::set_dir(path);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

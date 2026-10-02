@@ -95,6 +95,8 @@ pub fn render(markdown: &str, width: usize) -> Vec<WasmLine> {
     let mut in_code_block = false;
     // Set while a paragraph is open, so a blank line closes it.
     let mut paragraph_open = false;
+    // The paragraph being accumulated, re-wrapped onto the screen when it ends.
+    let mut paragraph = String::new();
 
     for raw in markdown.lines() {
         let trimmed = raw.trim_end();
@@ -107,12 +109,14 @@ pub fn render(markdown: &str, width: usize) -> Vec<WasmLine> {
             continue;
         }
         if in_code_block {
+            flush_paragraph(&mut paragraph, &mut out, width);
             out.push(line(trimmed, "md-code"));
             continue;
         }
 
         let text = trimmed.trim_start();
         if text.is_empty() {
+            flush_paragraph(&mut paragraph, &mut out, width);
             paragraph_open = false;
             continue;
         }
@@ -120,13 +124,16 @@ pub fn render(markdown: &str, width: usize) -> Vec<WasmLine> {
         // Headings, with a rule under the first and second levels so the level
         // is visible without colour.
         if let Some((level, body)) = heading(text) {
-            if paragraph_open {
-                out.push(line("", "regular"));
-            }
+            flush_paragraph(&mut paragraph, &mut out, width);
+            // The heading is wrapped like everything else. It used to be
+            // emitted whole, so a heading longer than the terminal came out
+            // wider than every other line this module produces.
             let title = inline(body);
-            out.push(line(title.clone(), "md-heading"));
+            for piece in wrap(&title, width) {
+                out.push(line(piece, "md-heading"));
+            }
             if level <= 2 {
-                out.push(line(rule(title.chars().count(), level), "md-rule"));
+                out.push(line(rule(title.chars().count(), level, width), "md-rule"));
             }
             // A blank line after a heading: without it the heading runs into
             // the paragraph beneath it, which is what the plain-text `cat`
@@ -138,9 +145,7 @@ pub fn render(markdown: &str, width: usize) -> Vec<WasmLine> {
 
         // A thematic break, which the content uses as a section divider.
         if is_rule(text) {
-            if paragraph_open {
-                out.push(line("", "regular"));
-            }
+            flush_paragraph(&mut paragraph, &mut out, width);
             out.push(line("─".repeat(width), "md-rule"));
             paragraph_open = false;
             continue;
@@ -148,6 +153,7 @@ pub fn render(markdown: &str, width: usize) -> Vec<WasmLine> {
 
         // Block quotes.
         if let Some(body) = text.strip_prefix('>') {
+            flush_paragraph(&mut paragraph, &mut out, width);
             out.push(line(format!("│ {}", inline(body.trim_start())), "md-quote"));
             paragraph_open = false;
             continue;
@@ -156,9 +162,7 @@ pub fn render(markdown: &str, width: usize) -> Vec<WasmLine> {
         // Lists, nested by indentation. Two spaces per level, which is what the
         // content uses.
         if let Some((indent, body)) = list_item(text) {
-            if paragraph_open {
-                out.push(line("", "regular"));
-            }
+            flush_paragraph(&mut paragraph, &mut out, width);
             let marker = if body.starts_with("- [ ] ") || body.starts_with("- [x] ") {
                 "◻"
             } else {
@@ -189,7 +193,20 @@ pub fn render(markdown: &str, width: usize) -> Vec<WasmLine> {
         }
     }
 
+    // Anything still open at the end of the document.
+    flush_paragraph(&mut paragraph, &mut out, width);
     out
+}
+
+/// Wrap an accumulated paragraph onto the screen and clear it.
+fn flush_paragraph(paragraph: &mut String, out: &mut Vec<WasmLine>, width: usize) {
+    if paragraph.is_empty() {
+        return;
+    }
+    for piece in wrap(paragraph, width) {
+        out.push(line(piece, "regular"));
+    }
+    paragraph.clear();
 }
 
 /// A heading: its level and its text.
@@ -208,14 +225,17 @@ fn heading(text: &str) -> Option<(usize, &str)> {
 
 fn is_rule(text: &str) -> bool {
     let stripped: String = text.chars().filter(|c| !c.is_whitespace()).collect();
-    stripped.len() >= 3
+    // Characters. A byte count let a single wide character pass as a rule.
+    stripped.chars().count() >= 3
         && ["-", "*", "_"]
             .iter()
             .any(|c| stripped.chars().all(|ch| ch == c.to_string().chars().next().unwrap()))
 }
 
 fn list_item(text: &str) -> Option<(usize, &str)> {
-    let indent = text.len() - text.trim_start().len();
+    // Characters, not bytes: a tab is one byte and would count as one column,
+    // so tab-indented Markdown nested at the wrong depth.
+    let indent = text.chars().take_while(|c| c.is_whitespace()).count();
     let rest = text.trim_start();
     for marker in ["- ", "* ", "+ "] {
         if let Some(body) = rest.strip_prefix(marker) {
@@ -231,9 +251,13 @@ fn list_item(text: &str) -> Option<(usize, &str)> {
     None
 }
 
-fn rule(width: usize, level: usize) -> String {
+/// A rule under a heading, as wide as the title and never wider than the
+/// terminal. It used to be `width.min(width)`, which is just `width` — so a long
+/// heading drew a line off the edge, which is the one thing the wrapping in this
+/// module exists to prevent.
+fn rule(title_width: usize, level: usize, term_width: usize) -> String {
     let ch = if level == 1 { '═' } else { '─' };
-    ch.to_string().repeat(width.min(width))
+    ch.to_string().repeat(title_width.min(term_width))
 }
 
 /// Inline Markdown: emphasis, code, links.
@@ -533,6 +557,41 @@ mod tests {
         assert!(out.iter().all(|l| l.line_type == "md-code"));
         assert!(out.iter().any(|l| l.text == "# not a heading"));
         assert!(out.iter().any(|l| l.text == "- not a list"));
+    }
+
+    #[test]
+    fn a_paragraph_never_exceeds_the_terminal_width() {
+        // The line-by-line version could join a full line with a space and
+        // produce one column too wide, so the invariant is asserted across a
+        // paragraph of awkward source breaks rather than one long line.
+        let md = "The quick brown fox jumps over the lazy dog and then keeps \
+going for a while longer than the line is wide, so it has to wrap";
+        for width in [20usize, 37, 64] {
+            for piece in render(md, width) {
+                assert!(
+                    piece.text.chars().count() <= width,
+                    "at width {}: {} columns in {:?}",
+                    width, piece.text.chars().count(), piece.text
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_long_heading_rule_is_capped_to_the_terminal() {
+        // The rule used to be `width.min(width)`, which is just the title's
+        // width, so a long heading drew off the edge of the screen.
+        let heading = "A heading considerably longer than a narrow terminal is";
+        for piece in render(&format!("# {}", heading), 30) {
+            assert!(piece.text.chars().count() <= 30, "{:?}", piece.text);
+        }
+    }
+
+    #[test]
+    fn a_line_of_one_wide_character_is_not_a_horizontal_rule() {
+        // A byte count let a single box-drawing character pass as a rule.
+        let out = render("—", DEFAULT_WIDTH);
+        assert!(!out.iter().any(|l| l.line_type == "md-rule"), "{:?}", out);
     }
 
     #[test]

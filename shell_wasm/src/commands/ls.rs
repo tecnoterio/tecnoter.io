@@ -1,49 +1,109 @@
-use crate::state::SystemState;
 use crate::fs;
+use crate::state::SystemState;
 
 pub fn format_date(date_str: &str) -> String {
     let parts: Vec<&str> = date_str.split('-').collect();
-    if parts.len() < 3 { return date_str.to_string(); }
-    
-    let year = parts[0];
+    if parts.len() < 3 {
+        return date_str.to_string();
+    }
     let month = match parts[1] {
         "01" => "Jan", "02" => "Feb", "03" => "Mar", "04" => "Apr",
         "05" => "May", "06" => "Jun", "07" => "Jul", "08" => "Aug",
         "09" => "Sep", "10" => "Oct", "11" => "Nov", "12" => "Dec",
-        _ => parts[1]
+        _ => parts[1],
     };
-    let day = parts[2];
-    
-    format!("{} {} {}", month, day, year)
+    format!("{} {} {}", month, parts[2], parts[0])
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+/// What is known about one entry. Everything is owned so a listing can be built
+/// without borrowing gymnastics.
+struct Entry {
+    permissions: &'static str,
+    size: String,
+    date: String,
+    tags: Vec<String>,
+}
 
-    #[test]
-    fn test_format_date_basic() {
-        let result = format_date("2023-12-25");
-        assert_eq!(result, "Dec 25 2023");
+/// Describe one path, or `None` if nothing is there.
+///
+/// A visitor's own file has a real size, because we hold its contents. Generated
+/// content does not: it came from a build step this process did not run, and the
+/// old code invented a number, reporting every post as 1228 bytes.
+fn describe(state: &SystemState, leaf: &str) -> Option<Entry> {
+    if let Some(post) = state.posts.iter().find(|p| p.slug == leaf) {
+        return Some(Entry {
+            permissions: "-rw-r--r--",
+            size: "—".to_string(),
+            date: post.date.clone(),
+            tags: post.tags.clone(),
+        });
     }
+    if let Some(page) = state.pages.iter().find(|p| p.slug == leaf) {
+        return Some(Entry {
+            permissions: "-rw-r--r--",
+            size: "—".to_string(),
+            date: page.date.clone(),
+            tags: page.tags.clone(),
+        });
+    }
+    if crate::storage::list().iter().any(|n| n == leaf) {
+        let bytes = crate::storage::read(leaf).map(|b| b.len()).unwrap_or(0);
+        return Some(Entry {
+            permissions: "-rw-r--r--",
+            size: bytes.to_string(),
+            date: crate::clock::now_string(),
+            tags: Vec::new(),
+        });
+    }
+    None
 }
 
 pub fn handle(state: &SystemState, args: Vec<&str>) -> String {
     let mut long_format = false;
-    let mut target_path = state.cwd.clone();
+    let mut operand: Option<&str> = None;
 
+    // Real `ls` lists the first operand and says something about the rest. This
+    // took the last one silently, so `ls /pages /posts` listed /posts alone.
     for arg in &args {
         if *arg == "-l" {
             long_format = true;
         } else if !arg.starts_with('-') {
-            target_path = fs::resolve_path(&state.cwd, arg);
+            if operand.is_none() {
+                operand = Some(arg);
+            } else {
+                return format!("ls: cannot access '{}': too many operands", arg);
+            }
         }
+    }
+
+    let target_path = match operand {
+        Some(path) => fs::resolve_path(&state.cwd, path),
+        None => state.cwd.clone(),
+    };
+
+    // A path that names a file rather than a directory is one entry, not an
+    // error. This reported "No such directory" about files that exist.
+    if operand.is_some() && !fs::is_dir(state, &target_path) {
+        let leaf = target_path.split('/').last().unwrap_or("");
+        return match describe(state, leaf) {
+            Some(entry) if long_format => long_line(leaf, &entry),
+            Some(_) => leaf.to_string(),
+            // The errno string a real shell uses, naming what was typed rather
+            // than the path it resolved to: `ls bio` used to blame "/bio".
+            None => format!(
+                "ls: cannot access '{}': No such file or directory",
+                operand.unwrap()
+            ),
+        };
     }
 
     let files = match fs::get_directory_contents(state, &target_path) {
         Some(contents) => contents,
         None => {
-            return format!("ls: cannot access '{}': No such directory", target_path)
+            return format!(
+                "ls: cannot access '{}': No such file or directory",
+                operand.unwrap_or(&state.cwd)
+            )
         }
     };
 
@@ -53,24 +113,110 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> String {
 
     let mut output = String::new();
     for file in files {
-        let mut extra = String::new();
-        let (perm, size, date_raw) = if let Some(post) = state.posts.iter().find(|p| p.slug == file) {
-            if !post.tags.is_empty() {
-                extra.push_str(&format!(" [{}]", post.tags.join(",")));
-            }
-            ("-rw-r--r--", "1228", post.date.as_str())
-        } else if let Some(page) = state.pages.iter().find(|p| p.slug == file) {
-            if !page.tags.is_empty() {
-                extra.push_str(&format!(" [{}]", page.tags.join(",")));
-            }
-            ("-rw-r--r--", "1024", page.date.as_str())
+        let path = if target_path == "/" {
+            format!("/{}", file)
         } else {
-            // Everything left is a directory.
-            ("drwxr-xr-x", "4096", "2026-01-01")
+            format!("{}/{}", target_path, file)
         };
-
-        let date_fmt = format_date(date_raw);
-        output.push_str(&format!("{} tecnoter staff {:>5} {} {}{}\n", perm, size, date_fmt, file, extra));
+        let entry = if fs::is_dir(state, &path) {
+            Some(Entry {
+                permissions: "drwxr-xr-x",
+                size: "4096".to_string(),
+                date: "2026-01-01".to_string(),
+                tags: Vec::new(),
+            })
+        } else {
+            describe(state, &file)
+        };
+        if let Some(entry) = entry {
+            output.push_str(&long_line(&file, &entry));
+            output.push('\n');
+        }
     }
     output.trim_end().to_string()
+}
+
+fn long_line(name: &str, entry: &Entry) -> String {
+    let extra = if entry.tags.is_empty() {
+        String::new()
+    } else {
+        format!(" [{}]", entry.tags.join(","))
+    };
+    format!(
+        "{} tecnoter staff {:>5} {} {}{}",
+        entry.permissions,
+        entry.size,
+        format_date(&entry.date),
+        name,
+        extra
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn state_with_content() -> SystemState {
+        // Not reading whatever the machine happens to have in .tt-files/.
+        crate::storage::use_empty_store();
+        let mut state = SystemState::default();
+        let mut post = crate::state::Post::default();
+        post.slug = "hello".to_string();
+        post.date = "2026-01-03".to_string();
+        post.tags = vec!["rust".to_string()];
+        state.posts.push(post);
+        state
+    }
+
+    #[test]
+    fn a_directory_lists_its_entries() {
+        let state = state_with_content();
+        assert_eq!(handle(&state, vec![]), "categories  pages  posts  tags");
+        assert_eq!(handle(&state, vec!["/posts"]), "hello");
+    }
+
+    #[test]
+    fn a_missing_path_names_what_was_typed() {
+        let state = state_with_content();
+        let out = handle(&state, vec!["/nope"]);
+        assert!(out.contains("ls: cannot access '/nope': No such file or directory"), "{}", out);
+    }
+
+    #[test]
+    fn a_file_is_one_entry_rather_than_an_error() {
+        // This used to say "No such directory" about a file that exists.
+        let state = state_with_content();
+        assert_eq!(handle(&state, vec!["/posts/hello"]), "hello");
+    }
+
+    #[test]
+    fn too_many_operands_are_reported() {
+        let state = state_with_content();
+        let out = handle(&state, vec!["/pages", "/posts"]);
+        assert!(out.contains("too many operands"), "{}", out);
+    }
+
+    #[test]
+    fn a_long_listing_marks_a_directory_as_one() {
+        let state = state_with_content();
+        let out = handle(&state, vec!["-l", "/"]);
+        let dir_line = out.lines().find(|l| l.ends_with("posts")).unwrap();
+        assert!(dir_line.starts_with("drwxr-xr-x"), "{}", dir_line);
+    }
+
+    #[test]
+    fn a_long_listing_does_not_invent_a_size_for_generated_content() {
+        let state = state_with_content();
+        let out = handle(&state, vec!["-l", "/posts"]);
+        // The real size is unknown: it comes from a build step we did not run.
+        assert!(out.contains(" — "), "expected no invented size: {}", out);
+    }
+
+    #[test]
+    fn a_long_listing_reports_the_post_with_its_tags() {
+        let state = state_with_content();
+        let out = handle(&state, vec!["-l", "/posts"]);
+        assert!(out.contains("hello [rust]"), "{}", out);
+        assert!(out.contains("Jan 03 2026"), "{}", out);
+    }
 }

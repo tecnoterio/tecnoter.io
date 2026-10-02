@@ -26,14 +26,36 @@ pub fn strip_escapes(text: &str) -> String {
             out.push(ch);
             continue;
         }
+        // Three kinds of sequence, terminated three different ways.
+        //
+        // ESC ] is an operating-system command — usually a window title — and
+        // ESC P is a device control. Both run until BEL or until the string
+        // terminator ESC backslash. Only the third kind, ESC [, ends at a final
+        // byte in 0x40-0x7e.
+        //
+        // Handling only ESC [ meant a real .ans file, which nearly always opens
+        // with a window title, had that sequence's payload printed as text: the
+        // title, followed by an audible bell.
         match chars.peek() {
             Some('[') => {
                 chars.next();
-                // Consume until the final byte of a CSI sequence (0x40-0x7e).
                 for next in chars.by_ref() {
                     if ('\u{40}'..='\u{7e}').contains(&next) {
                         break;
                     }
+                }
+            }
+            Some(']') | Some('P') | Some('^') | Some('_') | Some('X') => {
+                chars.next();
+                let mut previous = '\u{0}';
+                for next in chars.by_ref() {
+                    if previous == '\u{1b}' && next == '\\' {
+                        break;
+                    }
+                    if next == '\u{7}' {
+                        break;
+                    }
+                    previous = next;
                 }
             }
             _ => {
@@ -95,6 +117,19 @@ mod tests {
     #[test]
     fn multibyte_glyphs_survive_stripping() {
         assert_eq!(strip_escapes("░▒▓█"), "░▒▓█");
+    }
+
+    #[test]
+    fn a_window_title_sequence_is_removed_rather_than_printed() {
+        // A real .ans file opens with one of these, so handling only ESC [ left
+        // the title printed as text and rang a bell.
+        assert_eq!(strip_escapes("\u{1b}]0;Some Title\u{7}ART"), "ART");
+        assert_eq!(strip_escapes("\u{1b}]0;Some Title\u{1b}\\ART"), "ART");
+    }
+
+    #[test]
+    fn a_device_control_sequence_is_removed() {
+        assert_eq!(strip_escapes("\u{1b}P1$r0m\u{1b}\\after"), "after");
     }
 
     #[test]

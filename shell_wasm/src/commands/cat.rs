@@ -12,7 +12,7 @@ struct PageContent {
 
 pub fn handle(state: &SystemState, args: Vec<&str>) -> String {
     if args.is_empty() {
-        return "Usage: cat [filename]".to_string();
+        return "cat: missing operand".to_string();
     }
 
     let input_path = args[0];
@@ -26,6 +26,10 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> String {
     // A file the visitor created with `edit` is stored locally rather than
     // fetched, so it is checked before the network path.
     if let Some(body) = crate::storage::read(search_slug) {
+        // Decoded here as well as in `ui::emit`: a stored file is returned as a
+        // value and never passes through the emit path, so `&rsquo;` rendered
+        // literally for a visitor's own note and correctly for a page.
+        let body = crate::text::decode_entities(&body);
         return format!("{}\n{}", search_slug, body.trim_end_matches('\n'));
     }
 
@@ -63,7 +67,7 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> String {
             if debug_mode {
                 ui::debug(&format!("cat: {}", reason));
             }
-            ui::say(&format!("cat: error {}", reason));
+            ui::say(&format!("cat: {}", reason));
         },
     );
 

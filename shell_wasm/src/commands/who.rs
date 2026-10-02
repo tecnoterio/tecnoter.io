@@ -1,9 +1,16 @@
 use crate::state::SystemState;
 
-pub fn handle(_state: &SystemState) -> String {
-    let mut out = String::new();
-    out.push_str("NAME     LINE         TIME             COMMENT\n");
-    out.push_str("guest    tty1         2026-01-04 10:00 (127.0.0.1)\n");
-    out.push_str("admin    pts/0        2026-01-04 09:42 (remote.uplink)\n");
+/// The sessions come from one list in `SystemState`, so this cannot disagree
+/// with `uptime` or `stats` about how many people are logged on.
+pub fn handle(state: &SystemState) -> String {
+    let sessions = state.online_sessions();
+    let mut out = String::from("NAME     LINE         FROM\n");
+    for session in &sessions {
+        out.push_str(&format!(
+            "{:<8} {:<12} {}\n",
+            session.user, session.line, session.from
+        ));
+    }
+    out.push_str(&format!("\n{} user(s)\n", sessions.len()));
     out
 }

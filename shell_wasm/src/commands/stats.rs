@@ -5,7 +5,9 @@ use crate::state::SystemState;
 /// blamed on.
 pub fn handle(state: &SystemState) -> String {
     let info = &state.system_info;
-    let online = 1 + state.posts.len().min(99);
+    // From the same list `who` and `uptime` read, rather than a count invented
+    // from the number of posts.
+    let online = state.online_sessions().len();
     vec![
         format!("Node:          {}", info.node_name),
         format!("Software:      ttsh-rust {}", state.version),
@@ -17,7 +19,7 @@ pub fn handle(state: &SystemState) -> String {
         format!("Tags:          {}", unique(&state.posts, &state.pages, true)),
         format!("Categories:    {}", unique(&state.posts, &state.pages, false)),
         format!("Fortunes:      {}", state.fortunes.len()),
-        format!("Users online:  ~{}", online),
+        format!("Users online:  {}", online),
     ]
     .join("\n")
 }
