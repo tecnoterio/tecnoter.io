@@ -17,6 +17,14 @@ const SOURCES: [&str; 6] = [
 
 /// Strip CSI/SGR sequences. The art is printed as text, so colour codes would
 /// otherwise show up as literal escape characters.
+/// How long a control sequence may run before it is given up on.
+///
+/// A truncated or malformed art file can leave a sequence unterminated, and an
+/// unbounded scan then consumes the rest of the file without a word. The
+/// longest real sequences here — an OSC carrying a window title — run to a few
+/// dozen characters, so this only trips on something already broken.
+const MAX_SEQUENCE: usize = 128;
+
 pub fn strip_escapes(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
@@ -39,7 +47,17 @@ pub fn strip_escapes(text: &str) -> String {
         match chars.peek() {
             Some('[') => {
                 chars.next();
+                let mut budget = MAX_SEQUENCE;
                 for next in chars.by_ref() {
+                    // Same reasoning as below: a sequence does not span lines, so
+                    // a newline means this one was never finished.
+                    if next == '\n' {
+                        break;
+                    }
+                    if budget == 0 {
+                        break;
+                    }
+                    budget -= 1;
                     if ('\u{40}'..='\u{7e}').contains(&next) {
                         break;
                     }
@@ -48,7 +66,19 @@ pub fn strip_escapes(text: &str) -> String {
             Some(']') | Some('P') | Some('^') | Some('_') | Some('X') => {
                 chars.next();
                 let mut previous = '\u{0}';
+                let mut budget = MAX_SEQUENCE;
                 for next in chars.by_ref() {
+                    // A newline ends an unterminated sequence. Without this the
+                    // scan ran to the end of the file and every remaining line
+                    // of art was lost with nothing said about it — a truncated
+                    // or malformed download silently becoming an empty one.
+                    if next == '\n' {
+                        break;
+                    }
+                    if budget == 0 {
+                        break;
+                    }
+                    budget -= 1;
                     if previous == '\u{1b}' && next == '\\' {
                         break;
                     }
@@ -155,6 +185,25 @@ mod tests {
         // ESC * and the other set selectors are *final* bytes, so the character
         // after one is content, not part of the sequence.
         assert_eq!(strip_escapes("\u{1b}*ART"), "ART");
+    }
+
+    #[test]
+    fn an_unterminated_sequence_does_not_eat_the_rest_of_the_file() {
+        // A truncated file leaves a sequence unterminated. Unbounded, the scan
+        // ran to the end of the input and every remaining line of art was lost
+        // with nothing said about it.
+        let art = "BEFORE\u{1b}]0;title that never ends\nAFTER";
+        let out = strip_escapes(art);
+        assert!(out.starts_with("BEFORE"), "{}", out);
+        assert!(out.contains("AFTER"), "the rest of the art was lost: {:?}", out);
+    }
+
+    #[test]
+    fn a_real_sequence_is_still_removed_whole() {
+        // The bound has to be well clear of anything real, or this fixes the
+        // truncation by breaking ordinary art.
+        let title = "x".repeat(40);
+        assert_eq!(strip_escapes(&format!("\u{1b}]0;{}\u{7}ART", title)), "ART");
     }
 
     #[test]
