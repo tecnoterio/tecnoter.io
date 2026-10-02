@@ -26,7 +26,7 @@ features = [
   'console'
 ]
 
-# Only the command-line build needs libc, and only to restore default SIGPIPE
+# Only the command-line builds need libc, and only to restore default SIGPIPE
 # handling so that `tt "matrix" | head` does not panic on a closed pipe. It is
 # target-gated so the WASM build never pulls it in.
 [target.'cfg(unix)'.dependencies]

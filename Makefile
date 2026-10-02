@@ -1,4 +1,4 @@
-.PHONY: help build serve dev clean build-wasm accept-content preview test test-kernel shell spike
+.PHONY: help build serve dev build-content clean build-wasm accept-content preview test test-kernel shell spike font
 
 help:
 	@echo "tecnoterio - Zola + Rust/WASM"
@@ -11,6 +11,7 @@ help:
 	@echo "  make accept-content Accept current build as the parity baseline (after an intentional content edit)"
 	@echo "  make shell          The same kernel, on your terminal (builds first)"
 	@echo "  make spike          Serve the WebGL prototype; Ctrl-C to stop"
+	@echo "  make font           Rebuild the terminal web font (subset of a Nerd Font)"
 	@echo "  make test           Rust unit tests + the kernel smoke test in a headless browser"
 	@echo "  make test-kernel    Just the kernel smoke test (needs chromium)"
 	@echo "  make clean          Remove build artifacts"
@@ -18,9 +19,16 @@ help:
 # Production build. WASM goes to static/ first so the Zola build copies it into
 # public/ with everything else; zola build clears public/, so building straight
 # into public/ would be undone on the next run.
+# The font is checked in, so this is not part of `build` — it needs a cached
+# download of a 2 MB family to subset. Run it when the charset changes.
+font:
+	@python3 scripts/build-font.py
+
+# The generator writes into static/, which zola copies into the build output, so
+# the order is: generate, then build, then check what was actually published.
 build: build-wasm
-	zola build
 	@python3 scripts/zola/build-index-json.py .
+	zola build
 	@python3 scripts/zola/check-parity.py .
 	@echo "build complete: $$(du -sh public | cut -f1) in public/"
 
@@ -39,16 +47,25 @@ preview:
 	@test -n "$(N)" || (echo "usage: make preview N=<pr number>" && exit 1)
 	TECNOTER_BASE=/tecnoter.io/pr-$(N) $(MAKE) build
 
+# The generator writes into static/, which zola serve exposes directly, so the
+# terminal has its content on the dev server. It is not re-run on content edits;
+# restart to regenerate.
 serve:
 	@python3 scripts/zola/build-index-json.py . >/dev/null
 	zola serve --port 1111
 
 # Development: rebuild WASM on change; Zola reloads HTML on change.
-dev:
+# Without the generator step the dev server has no /index.json, so the terminal
+# boots with no content and every content command fails. That is what made this
+# loop look broken.
+dev: build-content
 	(trap 'kill 0' SIGINT; \
 	 cargo watch -C shell_wasm -s "wasm-pack build --target web --out-dir ../static/js/wasm" & \
 	 (zola serve --port 1111) & \
 	 wait)
+
+build-content:
+	@python3 scripts/zola/build-index-json.py . >/dev/null
 
 # The WebGL prototype, in a real browser. Foreground: it prints its URL and
 # holds the terminal until Ctrl-C, so it is never left running unnoticed.

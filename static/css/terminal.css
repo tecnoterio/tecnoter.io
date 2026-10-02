@@ -2,9 +2,23 @@
    1. CORE & BASE STYLES
    ========================================================================== */
 
+/* The terminal's font, subset to the characters the shell can actually
+   display and built from the shell's own charset list (scripts/build-font.py).
+   11 KB rather than the 2 MB family.
+
+   It used to be `local('VT323')`, which was not a webfont at all: the browser
+   resolved it if the machine had it, and drew VT323 for letters while
+   substituting a *different* font for every box-drawing and block character,
+   because VT323 has neither. On a machine without it, the whole terminal fell
+   back to a generic monospace. A canvas cannot do per-glyph substitution at
+   all, so this is a requirement there rather than a nicety.
+
+   0xProto Nerd Font Mono, under the SIL Open Font License. Regenerate with
+   `make font`, or switch family with FONT_FAMILY=<name> make font. */
 @font-face {
-  font-family: 'VT323';
-  src: local('VT323');
+  font-family: 'TecnoterMono';
+  src: url('../fonts/terminal.woff2') format('woff2');
+  font-display: swap;
 }
 
 body {
@@ -70,7 +84,7 @@ body.mode-bw.mode-terminal {
 
 #terminal {
   display: none;
-  font-family: 'VT323', monospace;
+  font-family: 'TecnoterMono', ui-monospace, monospace;
   font-size: 21px;
   text-shadow: 0 0 5px rgba(255, 176, 0, 0.4);
 }
@@ -148,7 +162,7 @@ input {
   background: transparent;
   border: none;
   color: #ffb000;
-  font-family: 'VT323', monospace;
+  font-family: 'TecnoterMono', ui-monospace, monospace;
   font-size: 1em;
   outline: none;
   flex: 0 0 auto; /* Stop it from filling the line */
@@ -493,7 +507,7 @@ body.mode-terminal .power-lamp { background: #ffb000; box-shadow: 0 0 6px #ffb00
 @keyframes pulse-glow { 0%, 100% { opacity: 0.7; } 50% { opacity: 1; } }
 
 /* HUB CONTENT */
-.hub-wisdom { margin-bottom: 20px; color: #ffb000; opacity: 0.8; font-style: italic; font-family: 'VT323', monospace !important; }
+.hub-wisdom { margin-bottom: 20px; color: #ffb000; opacity: 0.8; font-style: italic; font-family: 'TecnoterMono', ui-monospace, monospace !important; }
 
 .hub-header { 
   display: flex; 

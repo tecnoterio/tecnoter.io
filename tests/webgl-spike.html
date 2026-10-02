@@ -94,6 +94,10 @@ const renderer = new CanvasRenderer(grid, {
   // the buffer is kept. Only the test needs that, and it is not free.
   preserveDrawingBuffer: true,
 });
+// The atlas is rasterised from a font, and a font that has not loaded yet
+// measures and draws as the fallback. Wait for it, or the checks below would be
+// measuring the wrong font.
+const fontLoaded = await renderer.whenFontReady();
 renderer.start();
 renderer.fit();
 
@@ -115,6 +119,10 @@ renderer.write('the quick brown fox jumps over the lazy dog\n');
 renderer.write('░▒▓█ block drawing, ── box rules, ╔══╗ frames\n');
 renderer.write('columns come from the viewport, not a constant\n');
 renderer.write('right to left: שלום — and CJK: 日本語\n');
+// The contact page's two characters. A canvas has no emoji font to fall back
+// to, so these are drawn as icons instead — the substitution has to be
+// exercised to be worth having.
+renderer.write('emoji from the contact page: 📞 💼\n');
 renderer.draw();
 await advance();
 renderer.draw();
@@ -173,16 +181,67 @@ say('the atlas is built from the kernel charset',
     charset.length > 95 && renderer.atlas.index.size >= charset.length,
     `kernel=${charset.length} atlas=${renderer.atlas.index.size}`);
 
-const siteGlyphs = [...'—📞💼░▒▓█─│═║╔╗╚╝╠╣╟╢•◻…→'];
+// The characters the site content and built-in art actually use.
+const siteGlyphs = [...'—░▒▓█─│═║╔╗╚╝╠╣╟╢•'];
 const missingSite = siteGlyphs.filter((ch) => !renderer.atlas.index.has(ch));
 say('every glyph the site content and art use is in the atlas', missingSite.length === 0,
     `missing: ${missingSite.join(' ')}`);
 
+// The two emoji on the contact page are not in the atlas and are not meant to
+// be: a canvas cannot reach the browser's emoji font, so the kernel substitutes
+// an icon and the renderer must apply it.
+say('emoji are substituted rather than looked up',
+    renderer.substitutions.size === 2 &&
+    [...renderer.substitutions.values()].every((to) => renderer.atlas.index.has(to)),
+    JSON.stringify([...renderer.substitutions]));
+say('a substituted glyph is drawn, not flagged as missing',
+    renderer.substitutedGlyphs > 0, `substituted=${renderer.substitutedGlyphs}`);
+
+// Asserting the mechanism is not enough: the stand-in could be looked up
+// correctly and still rasterise to nothing. Compare the stand-in's cell in the
+// atlas against the notdef cell — if they are identical, the icon is not there
+// and the browser drew its own .notdef instead.
+{
+  const actx = renderer.atlasCanvas.getContext('2d');
+  const { cols, cellW, cellH, notdef } = renderer.atlas;
+  const inkAt = (index) => {
+    const x = (index % cols) * cellW;
+    const y = Math.floor(index / cols) * cellH;
+    const d = actx.getImageData(x, y, cellW, cellH).data;
+    let ink = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i] > 10) ink++;
+    return ink;
+  };
+  const notdefInk = inkAt(notdef);
+  const standIns = [...renderer.substitutions.values()].map((ch) => ({
+    ch, index: renderer.atlas.index.get(ch), ink: inkAt(renderer.atlas.index.get(ch)),
+  }));
+  const identical = standIns.filter((s2) => s2.ink === notdefInk);
+  say('the stand-in icons are really in the atlas, not the notdef box',
+      standIns.length === 2 && identical.length === 0,
+      `notdef ink=${notdefInk}; ` + standIns.map((s2) => `U+${s2.ch.codePointAt(0).toString(16)} ink=${s2.ink}`).join(' '));
+}
+
+// Hebrew and CJK are on the test page and are in no font the site ships, so
+// this is the case the notdef box exists for.
 say('a character with no glyph is marked, not dropped',
     renderer.missingGlyphs > 0 && renderer.notdefIsVisible,
     `missing=${renderer.missingGlyphs} notdef=${renderer.notdefIsVisible}`);
 
 note(`atlas ${renderer.atlas.index.size} glyphs from a kernel charset of ${charset.length}`);
+
+say('the shipped web font loaded', fontLoaded, 'the atlas would be rasterised with the fallback');
+
+// Localise a black canvas: is the atlas itself empty, or is the upload broken?
+{
+  const actx = renderer.atlasCanvas.getContext('2d');
+  const adata = actx.getImageData(0, 0, renderer.atlasCanvas.width, renderer.atlasCanvas.height).data;
+  let atlasInk = 0;
+  for (let i = 3; i < adata.length; i += 4) if (adata[i] > 10) atlasInk++;
+  note(`atlas canvas ${renderer.atlasCanvas.width}x${renderer.atlasCanvas.height}, ${atlasInk} inked pixels`);
+  note(`glyph 0 is ${JSON.stringify(renderer.charset.find((g) => renderer.atlas.index.get(g) === 0))}`);
+  note(`texture bound: ${!!renderer.texture}, notdef index ${renderer.atlas.notdef}`);
+}
 
 const measured = probe(renderer.font);
 note(`container ${grid.clientWidth}x${grid.clientHeight}, cell ${renderer.cellW}x${renderer.cellH}, ` +

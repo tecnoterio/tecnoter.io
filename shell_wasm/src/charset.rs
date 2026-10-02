@@ -20,22 +20,45 @@ const ART: &[char] = &[
     '░', '▒', '▓', '█', '▀', '▄',
     // Box drawing, from the bulletin board's frames and rules.
     '╔', '╗', '╚', '╝', '╠', '╣', '╟', '╢', '═', '║', '─', '│',
-    // Markers, from the Markdown renderer.
-    '•', '◻',
-    // The replacement drawn for a character the atlas has no entry for. It has
-    // to be visible: a missing glyph drawn as a space makes text vanish, which
-    // is the worst thing a terminal can do to a reader.
-    '▯',
-    // Used by the site's own content: a telephone and a briefcase on the
-    // contact page. Both are outside the Basic Multilingual Plane, and both are
-    // wider than one cell in most fonts, so they are clipped here where a real
-    // terminal would give them two columns. That is a known limit, recorded in
-    // the spike document, not something the charset can fix.
-    '📞', '💼',
+    // Markers, from the Markdown renderer. The task-list box is deliberately
+    // absent: no font in this family has a geometric shape for it, so the
+    // renderer draws one when it sees it.
+    '•',
+    // Stand-ins for the two emoji the contact page uses. A canvas has no access
+    // to the browser's emoji font — the per-glyph fallback that makes them work
+    // in the DOM does not exist once the glyphs come from one atlas — so the
+    // terminal draws an icon instead. See `substituted`.
+    SUBSTITUTE_FOR_TELEPHONE,
+    SUBSTITUTE_FOR_BRIEFCASE,
 ];
 
-/// Every printable character the terminal should have a glyph for: ASCII, then
-/// everything the entity decoder can emit, then the built-in art.
+/// Private-use codepoints for the icons the Nerd Font provides.
+pub const SUBSTITUTE_FOR_TELEPHONE: char = '\u{f095}';
+pub const SUBSTITUTE_FOR_BRIEFCASE: char = '\u{f0b1}';
+
+/// Content characters the terminal shows as a different glyph.
+///
+/// The contact page uses a telephone and a briefcase. In the DOM they are emoji
+/// and the browser substitutes a system emoji font per glyph, which is why they
+/// work there. A glyph atlas has no such fallback, so without this they would
+/// render as the missing-glyph box. An icon is a better answer than a box, and
+/// it is the same answer a Nerd Font exists to give.
+///
+/// This is a rendering substitution, not a content change: the pages still
+/// contain the emoji, so the static site still shows emoji.
+pub fn substituted() -> Vec<(char, char)> {
+    vec![
+        ('\u{1f4de}', SUBSTITUTE_FOR_TELEPHONE),
+        ('\u{1f4bc}', SUBSTITUTE_FOR_BRIEFCASE),
+    ]
+}
+
+/// Every printable character the terminal should have a *real* glyph for: ASCII,
+/// then everything the entity decoder can emit, then the built-in art.
+///
+/// The font build checks every character in here actually has a glyph in the
+/// shipped font, so this list and the font cannot disagree. Anything not in here
+/// is drawn as the renderer's own box, which is visible by construction.
 ///
 /// Returned sorted and deduplicated so the atlas layout is stable.
 pub fn terminal_charset() -> Vec<char> {
@@ -78,15 +101,34 @@ mod tests {
 
     #[test]
     fn the_characters_the_site_content_uses_are_displayable() {
-        // Snapshotted from the built pages, not derived: these are the only
-        // non-ASCII characters the content actually contains — an em dash in
-        // the story, and a telephone and a briefcase on the contact page. The
-        // em dash is also in the decoder's table, so the coverage test above
-        // would catch it being dropped; the two emoji would not, which is why
-        // they are named here.
+        // Snapshotted from the built pages, not derived: an em dash in the
+        // story, and a telephone and a briefcase on the contact page. The em
+        // dash is also in the decoder's table, so the coverage test above would
+        // catch it being dropped; the two emoji are not, which is why they are
+        // named here.
         let set = terminal_charset();
-        for ch in ['\u{2014}', '\u{1F4DE}', '\u{1F4BC}'] {
-            assert!(set.contains(&ch), "U+{:04X} is in the site content but not the charset", ch as u32);
+        assert!(set.contains(&'\u{2014}'), "the em dash is in the content");
+
+        for (content, substitute) in substituted() {
+            assert!(
+                set.contains(&substitute),
+                "U+{:04X} stands in for U+{:04X} but has no glyph of its own",
+                substitute as u32, content as u32
+            );
+        }
+    }
+
+    #[test]
+    fn the_stand_ins_are_not_themselves_substituted() {
+        // A substitution pointing at another substitution would chain, and the
+        // renderer only resolves one step.
+        let set = terminal_charset();
+        for (_, substitute) in substituted() {
+            assert!(
+                !set.contains(&substitute) || substituted().iter().all(|(c, _)| *c != substitute),
+                "U+{:04X} is a stand-in and also something else to stand in for",
+                substitute as u32
+            );
         }
     }
 
@@ -96,12 +138,6 @@ mod tests {
         for ch in ['╔', '╗', '╚', '╝', '╠', '╣', '╟', '╢', '═', '║', '─', '│'] {
             assert!(set.contains(&ch), "the BBS draws {:?} but the charset lacks it", ch);
         }
-    }
-
-    #[test]
-    fn the_replacement_glyph_is_itself_displayable() {
-        // A notdef that is not in the atlas would fall back to... the notdef.
-        assert!(terminal_charset().contains(&'▯'));
     }
 
     #[test]

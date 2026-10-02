@@ -102,13 +102,26 @@ pub use wasm_api::{complete, process_input, suggest};
 #[cfg(target_arch = "wasm32")]
 pub use screen_api::{screen_cells, screen_cursor, screen_new, screen_resize, screen_size, screen_text, screen_write};
 
-/// The characters the terminal can display, so the renderer's glyph atlas is
-/// built from the shell's own list rather than a hand-written one that drifts.
+/// The characters the terminal can display, so the renderer's glyph atlas and
+/// the shipped font are both built from the shell's own list rather than
+/// hand-written ones that drift.
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn terminal_charset() -> Vec<String> {
     charset::terminal_charset()
         .into_iter()
         .map(|c| c.to_string())
+        .collect()
+}
+
+/// Content characters the terminal draws as a different glyph, as
+/// "from\tto" pairs. A canvas has no access to the browser's emoji font, so a
+/// telephone and a briefcase become icons rather than disappearing.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn glyph_substitutions() -> Vec<String> {
+    charset::substituted()
+        .into_iter()
+        .map(|(from, to)| format!("{}\t{}", from, to))
         .collect()
 }

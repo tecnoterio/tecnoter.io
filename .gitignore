@@ -35,3 +35,6 @@ __pycache__/
 
 # Files created by the `tt` editor on a terminal
 .tt-files/
+
+# The Nerd Font family the terminal font is subset from, cached by make font
+.font-cache/

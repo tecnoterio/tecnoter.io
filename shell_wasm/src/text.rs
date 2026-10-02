@@ -19,7 +19,7 @@
 
 /// The entities the converter can actually produce, plus the escapes any
 /// well-formed HTML text may contain. Numeric references are handled too.
-pub const NAMED: [(&str, char); 28] = [
+pub const NAMED: [(&str, char); 23] = [
     ("amp", '&'),
     ("lt", '<'),
     ("gt", '>'),
@@ -43,12 +43,10 @@ pub const NAMED: [(&str, char); 28] = [
     ("trade", '\u{2122}'),
     ("middot", '\u{b7}'),
     ("bull", '\u{2022}'),
+    // The arrows were here once and were removed: nothing in the content emits
+    // them, and no font available to the site has a glyph for them, so keeping
+    // them promised a character that could not be shown.
     ("dagger", '\u{2020}'),
-    ("permil", '\u{2030}'),
-    ("prime", '\u{2032}'),
-    ("Prime", '\u{2033}'),
-    ("larr", '\u{2190}'),
-    ("rarr", '\u{2192}'),
 ];
 
 /// Decode HTML entities in `text`.

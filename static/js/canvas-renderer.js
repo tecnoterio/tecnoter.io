@@ -98,10 +98,8 @@ void main() {
 }`}
 
 /// Drawn in place of a character the atlas does not carry.
-export const NOTDEF = '▯';
-
 export class CanvasRenderer {
-  constructor(container, { kernel, font = '21px "VT323", monospace', preserveDrawingBuffer = false } = {}) {
+  constructor(container, { kernel, font = '21px TecnoterMono, ui-monospace, monospace', preserveDrawingBuffer = false } = {}) {
     this.container = container;
     this.kernel = kernel;
     this.font = font;
@@ -111,6 +109,14 @@ export class CanvasRenderer {
     this.charset = kernel.terminal_charset
       ? kernel.terminal_charset()
       : Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i));
+
+    // Characters the shell draws as something else, for the canvas's sake.
+    this.substitutions = new Map(
+      (kernel.glyph_substitutions ? kernel.glyph_substitutions() : []).map((pair) => {
+        const [from, to] = pair.split('\t');
+        return [from, to];
+      }),
+    );
     // Reading the canvas back after it has been presented returns nothing
     // unless the buffer is kept. Tests need that; production does not, and it
     // is not free, so it is opt-in rather than always on.
@@ -154,6 +160,32 @@ export class CanvasRenderer {
     this.observeResize();
   }
 
+  /**
+   * The atlas is rasterised from a font, and a font that has not loaded yet
+   * measures and draws as the fallback. Rasterising first would bake the
+   * fallback into the texture and never notice the real font arriving, so the
+   * atlas is built again once the font is in.
+   */
+  async whenFontReady() {
+    if (!document.fonts) return false;
+    try {
+      // The family name the stylesheet declares, at a size the browser will
+      // not skip as too small to matter.
+      await document.fonts.load('21px TecnoterMono');
+      await document.fonts.ready;
+    } catch (error) {
+      // A font that fails to load is not fatal: the atlas still draws, using
+      // whatever the browser has. It is worth saying so, because a silently
+      // wrong-looking terminal is hard to report.
+      console.warn('terminal font did not load, rasterising with the fallback:', error);
+      return false;
+    }
+    this.buildAtlas();
+    this.fit();
+    this.dirty = true;
+    return true;
+  }
+
   buildProgram() {
     const gl = this.gl;
     const compile = (type, source) => {
@@ -175,26 +207,31 @@ export class CanvasRenderer {
     return program;
   }
 
-  // Rasterise the printable ASCII range plus the block and box-drawing blocks
-  // the content actually uses, into one texture.
-  //
-  // The site's terminal font is declared as `local('VT323')`, which resolves on
-  // a machine that has it and falls back to a generic monospace on one that
-  // does not. The atlas inherits that, so the look is whatever the browser
-  // picks. Shipping a real webfont is a prerequisite for this looking right.
+  /**
+   * Rasterise the shell's charset into one texture, and draw a box for
+   * anything it has no glyph for.
+   *
+   * The glyph list is the kernel's, not this file's: the shell knows what the
+   * entity decoder can emit, what the built-in screens draw, and what it
+   * substitutes for content the font cannot show. A hand-written list here
+   * drifted from all three — the site's own pages contained an em dash, a
+   * telephone and a briefcase, and none of the three had a glyph.
+   *
+   * The box is drawn rather than typed. A notdef taken from the font depends on
+   * the font having a geometric shape, and the family the site ships has none,
+   * so it rendered as nothing at all: characters silently disappeared, which is
+   * the worst thing this display can do.
+   */
   buildAtlas() {
     const gl = this.gl;
-    // The glyph list is the shell's, not this file's. The kernel knows what the
-    // entity decoder can emit and what the built-in screens draw, and it is the
-    // only place those two are kept in step. A hand-written list here drifted
-    // from both: the site's own pages contained an em dash, a telephone and a
-    // briefcase, and none of the three had a glyph.
-    const glyphs = [...this.charset];
-    if (!glyphs.includes(NOTDEF)) glyphs.push(NOTDEF);
+    if (!gl) return;
+    const unique = [...new Set(this.charset)];
 
-    const unique = [...new Set(glyphs)];
+    // One slot past the glyphs, for the box. The atlas is sized to include it.
+    const notdef = unique.length;
     const cols = 16;
-    const rows = Math.ceil(unique.length / cols);
+    const rows = Math.ceil((unique.length + 1) / cols);
+
     const probe = document.createElement('canvas').getContext('2d');
     probe.font = this.font;
 
@@ -202,7 +239,7 @@ export class CanvasRenderer {
     // is tempting and wrong: a handful of wide block and box-drawing characters
     // then make every column as wide as those, and the grid drops to a third of
     // its columns. A terminal grid is uniform by definition, so a glyph that
-    // does not fit is clipped — which the clip below handles.
+    // does not fit is clipped — which the per-glyph clip below handles.
     const cellW = Math.max(1, Math.ceil(probe.measureText('M').width));
     const cellH = Math.max(1, Math.ceil(parseFloat(this.font) * 1.6));
 
@@ -213,7 +250,6 @@ export class CanvasRenderer {
     ctx.font = this.font;
     ctx.fillStyle = '#fff';
     ctx.textBaseline = 'top';
-
 
     const index = new Map();
     unique.forEach((glyph, i) => {
@@ -230,22 +266,52 @@ export class CanvasRenderer {
       ctx.restore();
     });
 
+    // The box. Drawn, not typed, so it does not depend on the font.
+    const nx = (notdef % cols) * cellW;
+    const ny = Math.floor(notdef / cols) * cellH;
+    const inset = Math.max(1, Math.round(cellW * 0.2));
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = Math.max(1, Math.round(cellH * 0.07));
+    ctx.strokeRect(
+      nx + inset,
+      ny + cellH * 0.22,
+      Math.max(1, cellW - inset * 2),
+      Math.max(1, cellH * 0.56),
+    );
+
     this.atlasCanvas = atlas;
-    this.atlas = { index, cols, rows, cellW, cellH };
-    // Whether the fallback glyph actually drew something. If it did not, a
-    // character with no atlas entry would be invisible rather than marked, which
-    // is the failure this exists to prevent.
-    this.notdefIsVisible = false;
+    this.atlas = { index, cols, rows, cellW, cellH, notdef };
+    this.measureNotdef();
+
+    // Hand the atlas to the GPU. Built fresh each time because the atlas is
+    // rasterised again when the font finally loads, and uploading on rebuild is
+    // what keeps the texture and the font in step.
     this.texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, this.texture);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas);
-    // A monospace grid sampled at exact texel centres, so LINEAR is enough and
-    // NEAREST keeps thin glyphs like `─` from blurring into their neighbours.
+    // Sampled at texel centres, so LINEAR is enough, and it keeps thin glyphs
+    // like `─` from blurring into their neighbours.
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+
+  /**
+   * Read the box back off the atlas rather than assuming it drew. If it did
+   * not, a character with no glyph would be invisible rather than marked.
+   */
+  measureNotdef() {
+    const { cols, cellW, cellH, notdef } = this.atlas;
+    const ctx = this.atlasCanvas.getContext('2d');
+    const x = (notdef % cols) * cellW;
+    const y = Math.floor(notdef / cols) * cellH;
+    const data = ctx.getImageData(x, y, cellW, cellH).data;
+    for (let p = 3; p < data.length; p += 4) {
+      if (data[p] > 10) { this.notdefIsVisible = true; return; }
+    }
+    this.notdefIsVisible = false;
   }
 
   // Cell metrics from the same font the atlas was rasterised with, so glyphs and
@@ -311,18 +377,24 @@ export class CanvasRenderer {
     // The kernel hands back a glyph code point per cell; map to atlas indices
     // here, because the atlas is a property of this renderer and the kernel has
     // no business knowing which characters it happened to pack.
-    const notdef = this.atlas.index.get(NOTDEF) ?? 0;
+    const notdef = this.atlas.notdef;
     const mapped = new Float32Array(cellCount * FLOATS_PER_CELL);
     let missingGlyphs = 0;
+    let substitutions = 0;
     for (let i = 0; i < cellCount; i++) {
       const o = i * FLOATS_PER_CELL;
       const glyph = String.fromCodePoint(Math.max(32, cells[o] | 0));
-      const known = this.atlas.index.has(glyph);
+      // A character the shell substitutes for — emoji, which a canvas has no
+      // system font to fall back to — is drawn as the icon it stands in for.
+      const wanted = this.substitutions.get(glyph) || glyph;
+      const known = this.atlas.index.has(wanted);
       if (!known) missingGlyphs++;
+      if (this.substitutions.has(glyph)) substitutions++;  else if (!known) missingGlyphs++;
       for (let k = 0; k < FLOATS_PER_CELL; k++) mapped[o + k] = cells[o + k];
-      mapped[o] = known ? this.atlas.index.get(glyph) : notdef;
+      mapped[o] = known ? this.atlas.index.get(wanted) : notdef;
     }
     this.missingGlyphs = missingGlyphs;
+    this.substitutedGlyphs = substitutions;
     gl.bufferData(gl.ARRAY_BUFFER, mapped, gl.DYNAMIC_DRAW);
 
     const stride = FLOATS_PER_CELL * 4;
@@ -349,7 +421,6 @@ export class CanvasRenderer {
     gl.bindTexture(gl.TEXTURE_2D, this.texture);
 
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, cellCount);
-    this.measureNotdef();
 
     // The mirror. This is the accessibility path and it is not optional: the
     // canvas cannot be selected, found or read aloud.
@@ -358,19 +429,6 @@ export class CanvasRenderer {
 
   // Read the fallback glyph's own cell back off the atlas canvas rather than
   // guessing: if it drew nothing, a missing character would be invisible.
-  measureNotdef() {
-    const i = this.atlas.index.get(NOTDEF);
-    if (i === undefined) { this.notdefIsVisible = false; return; }
-    const ctx = this.atlasCanvas.getContext('2d');
-    const x = (i % this.atlas.cols) * this.atlas.cellW;
-    const y = Math.floor(i / this.atlas.cols) * this.atlas.cellH;
-    const data = ctx.getImageData(x, y, this.atlas.cellW, this.atlas.cellH).data;
-    for (let p = 3; p < data.length; p += 4) {
-      if (data[p] > 10) { this.notdefIsVisible = true; return; }
-    }
-    this.notdefIsVisible = false;
-  }
-
   start() {
     const loop = () => {
       this.draw();

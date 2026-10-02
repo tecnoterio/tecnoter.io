@@ -17,12 +17,22 @@ import tomllib
 SITE = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
 CONTENT = SITE / "content"
 DATA = SITE / "data"
-OUT = SITE / "public" / "index.json"
 
 # PR previews are published under a subfolder, so every URL in the generated
 # JSON has to carry that prefix. Empty on the live site. The Rust terminal
 # builds its fetch URL from these fields, so cat.rs needs no change.
 BASE = os.environ.get("TECNOTER_BASE", "").rstrip("/")
+
+# Where the generated JSON goes.
+#
+# Into static/, not public/, and that is not a detail: `zola serve` serves
+# static/ directly but never serves public/, while `zola build` copies static/
+# into the output. So writing to static/ makes the terminal's data available in
+# both modes from one place, and the dev server stops being a terminal with no
+# content. Writing to public/ worked for the build and silently did nothing for
+# `make dev`, which is how a dev loop can look broken for a long time.
+OUT_ROOT = SITE / os.environ.get("TECNOTER_JSON_DIR", "static")
+OUT = OUT_ROOT / "index.json"
 
 FM_RE = re.compile(r"^\+{3}\s*\n(.*?)\n\+{3}\s*", re.S)
 
@@ -256,7 +266,7 @@ def write_page_json(section: str) -> int:
         if front.get("draft"):
             continue
         slug = slug_for(front, path)
-        target = SITE / "public" / section / slug / "index.json"
+        target = OUT_ROOT / section / slug / "index.json"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(
             json.dumps(
