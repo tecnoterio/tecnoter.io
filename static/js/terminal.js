@@ -4,28 +4,7 @@ import { state, syncState, initWasm, wasm } from '/js/system.js';
    SESSIONS & LOGOUT
 -------------------------- */
 
-let audioCtx = null;
 let input, output, print, getPS1, updatePrompt, initUIElements, run, initListeners;
-
-async function beep(freq = 800, duration = 150) {
-  if (!audioCtx) return;
-  try {
-    if (audioCtx.state === 'suspended') {
-      await audioCtx.resume();
-    }
-    const oscillator = audioCtx.createOscillator();
-    const gainNode = audioCtx.createGain();
-    oscillator.type = 'square';
-    oscillator.frequency.setValueAtTime(freq, audioCtx.currentTime);
-    gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
-    oscillator.connect(gainNode);
-    gainNode.connect(audioCtx.destination);
-    oscillator.start();
-    setTimeout(() => oscillator.stop(), duration);
-  } catch (e) {
-    console.warn("Audio playback failed:", e);
-  }
-}
 
 function logout() {
   state.loginState = "UNINITIALIZED";
@@ -48,12 +27,6 @@ async function boot() {
   // navigating by keyboard or listening to announcements.
   if (input) { input.readOnly = true; input.blur(); }
   
-  if (audioCtx && audioCtx.state === 'suspended') {
-    await audioCtx.resume();
-  }
-
-  beep(800, 150);
-
   const currentWasm = window.terminalSystem?.wasm || wasm;
 
   if (currentWasm) {

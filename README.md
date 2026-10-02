@@ -21,6 +21,11 @@ This site is a hybrid between a high-fidelity terminal simulator and a modern st
 - [wasm-pack](https://rustwasm.github.io/wasm-pack/)
 - [Zola](https://www.getzola.org/) (v0.23+)
 - [Python](https://www.python.org/) 3.11+ (build scripts)
+- [Node](https://nodejs.org/) 20+ — only to run the display tests, which need
+  nothing installed beyond it
+- A browser, for the tests. `chromedriver` for the kernel tests, `chromium` or
+  `google-chrome` for the display tests. Both skip rather than fail without one,
+  and both run in CI, where one is always present.
 
 ### Build & Run
 ```bash

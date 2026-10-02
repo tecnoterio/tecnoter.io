@@ -82,7 +82,7 @@ jobs:
       - name: Build WASM
         run: |
           cd shell
-          wasm-pack build --target web --out-dir ../static/js/wasm
+          wasm-pack build --target web --no-default-features --out-dir ../static/js/wasm
 
       - name: Build site
         env:

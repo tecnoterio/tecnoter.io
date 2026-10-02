@@ -34,7 +34,7 @@ build: build-wasm
 	@echo "build complete: $$(du -sh public | cut -f1) in public/"
 
 build-wasm:
-	cd shell && wasm-pack build --target web --out-dir ../static/js/wasm
+	cd shell && wasm-pack build --target web --no-default-features --out-dir ../static/js/wasm
 
 # `make build` fails when content changes, because the parity reference is a
 # snapshot rather than a live comparison. Run this to accept the new baseline.
@@ -97,7 +97,7 @@ test-rust:
 CHROMEDRIVER ?= $(shell command -v chromedriver 2>/dev/null)
 test-browser:
 	@if command -v chromedriver >/dev/null 2>&1 || [ -n "$(CHROMEDRIVER)" ]; then \
-	  cd shell && CHROMEDRIVER=$${CHROMEDRIVER:-$(CHROMEDRIVER)} wasm-pack test --headless --chrome; \
+	  cd shell && CHROMEDRIVER=$${CHROMEDRIVER:-$(CHROMEDRIVER)} wasm-pack test --headless --chrome -- --no-default-features; \
 	else \
 	  echo "skipped: the browser tests need chromedriver"; \
 	  echo "  install it, or set CHROMEDRIVER=/path/to/chromedriver"; \

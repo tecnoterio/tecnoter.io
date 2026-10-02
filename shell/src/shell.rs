@@ -386,7 +386,21 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
         "ping" => {
             ProcessResult::simple("PONG (WASM Core Online)".to_string(), state)
         },
-        "help" => ProcessResult::simple(commands::help::handle(), state),
+        "help" => {
+            // `help cd` is what people type first, and it used to be refused as
+            // too many arguments. It is the manual page, under another name.
+            match cmd_parts.get(1) {
+                Some(topic) => {
+                    let text = commands::man::handle(vec![topic]);
+                    if crate::registry::find(topic).is_some() {
+                        ProcessResult::simple(text, state)
+                    } else {
+                        ProcessResult::failing(text, state, status::NOT_FOUND)
+                    }
+                }
+                None => ProcessResult::simple(commands::help::handle(), state),
+            }
+        }
         "curl" => ProcessResult::simple(commands::curl::handle(&state, cmd_parts[1..].to_vec()), state),
         "ls" => ProcessResult::simple(commands::ls::handle(&state, cmd_parts[1..].to_vec()), state),
         "cd" => {

@@ -53,8 +53,10 @@ const fn cmd(
 
 /// Every command the shell dispatches, in the order `help` shows them.
 pub const COMMANDS: &[Command] = &[
-    cmd("help", "Show available commands", "help",
-        "help", "Displays a list of all commands recognized by the tecnoter.io shell.", &[], &[], 0),
+    cmd("help", "Show available commands", "help [command]",
+        "help [command]",
+        "Lists every command. Given a command, shows its manual page — which is what most people type first, so refusing it sent them to the long way round.",
+        &[], &[], 1),
     cmd("man", "Show the manual for a command", "man [command]",
         "man [command]",
         "Displays the manual entry for a single command. With no argument it says so rather than dumping every page.", &[], &[], 1),

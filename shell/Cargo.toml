@@ -36,7 +36,15 @@ libc = "0.2"
 # script. `wasm-pack test --headless --chrome` runs them.
 [features]
 # The `tt` binary is native-only: it points the storage and network seams at
-# directories on the machine, which have no meaning in a browser.
+# directories on the machine, which have no meaning in a browser, so it is left
+# out of a WebAssembly build.
+#
+# On by default, so that `cargo build`, `cargo test` and `cargo run --bin tt`
+# all do what they look like they should — a feature that silently excludes the
+# main binary from an ordinary build is a trap, and it caught me running a stale
+# one. A WebAssembly build passes `--no-default-features`, which is the only
+# place the distinction is needed.
+default = ["cli"]
 cli = []
 
 [[bin]]

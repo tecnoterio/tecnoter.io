@@ -39,9 +39,12 @@ pub fn say(text: &str) {
     emit(text, "regular");
 }
 
-/// Debug logging. Off unless asked for, in both builds: a shell that logs on
-/// every call puts noise in the user's console on every keystroke that
-/// completes.
+/// Debug logging.
+///
+/// The caller decides whether this is wanted — every call site is behind the
+/// shell's debug flag, so a shell that is not being debugged never reaches it.
+/// On a terminal the environment variable gates it as well, which makes it
+/// easy to turn on for a single run without changing anything.
 pub fn debug(message: &str) {
     #[cfg(target_arch = "wasm32")]
     web_sys::console::log_1(&message.into());
