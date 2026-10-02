@@ -13,6 +13,13 @@ Where something has a real number attached — bytes, commands, test counts — 
 was measured rather than estimated, and the measurement is quoted. Where it is a
 judgement, it says so.
 
+Sections 3.7 and 3.8 are the exception to the rest of the document. They are
+measurements of *this* build, taken by auditing what a visitor actually
+downloads and what the site actually reaches out to. Every byte in those tables
+was counted. The finding that a third-party font, present in all seven
+templates, is the only thing preventing the site from working with the network
+off was not obvious enough to have been noticed without looking.
+
 ---
 
 ## 1. The finding that reframes everything
@@ -141,13 +148,124 @@ completor's own matcher. This is the one BusyBox applet that *was* worth having
 Rust means it sees the site's content, which no applet could.
 
 ### 3.6 Close the parity gap, once
-
 `docs/commands.md` documents a `bat` that reads Markdown, `cat` that reads JSON,
 an `edit` with a full command set, an exit status table and an argument check
 that refuses what a command cannot use. `next_phase.prd.md` describes
 elasticlunr, a "Ralph autonomous workflow", `progress.txt` and `prd.json` — none
 of which exist in this repository. **Those two documents describe different
 sites.** Pick one, archive the other, and note in the surviving one why.
+
+### 3.7 Minimise what a visitor downloads
+
+Every number below was measured on the current build, not estimated. The site is
+1.1 MB in total across 52 reachable files, and it is **not** close to as heavy as
+that sounds — because the JavaScript is already lazy. The index page loads
+`terminal.js` and nothing else (9.9 KB raw, 3.3 KB gzipped); the terminal page
+loads 9.2 KB of JS up front and pulls the rest in `import()` chunks on demand.
+That work is already done, and it should not be undone by consolidating files.
+
+| Asset | Raw | Gzipped | Loaded by |
+|---|---:|---:|---|
+| `tecnoter_shell_bg.wasm` | 335,035 | 138,304 | every page that runs a shell |
+| `search_index.en.js` | 72,446 | 7,372 | `/search` only |
+| `elasticlunr.min.js` | 18,052 | 5,516 | `/search` only |
+| `terminal.css` | 18,517 | 5,243 | every page |
+| `canvas-renderer.js` | 17,181 | 6,348 | **nothing** |
+| `listeners.js` | 11,451 | 3,598 | terminal, on demand |
+| `terminal.woff2` | 11,712 | 11,750 | terminal |
+| `index.html` | 17,663 | 4,266 | every page |
+| `index.json` | 3,219 | — | terminal boot |
+| 10 per-page `index.json` | 10,826 | — | one per `cat` |
+
+Four things are worth doing, in order of return:
+
+**The WebAssembly build is under-optimised.** `[profile.release]` sets
+`opt-level = "s"` and nothing else — no `lto`, no `panic = "abort"`, no
+`codegen-units = 1` — and `make build-wasm` runs `wasm-pack build` with no
+`wasm-opt` pass. For a WebAssembly target those four flags and one extra tool
+pass routinely take 15–30% off the binary, and this is the largest asset on the
+site, on every page. It is also the cheapest change on this list: edit four
+lines, run the build, compare `gzip -9` before and after. **Do this one first
+and measure it.**
+
+**The font is the only external dependency, and it is in all seven templates.**
+Every template `<link>`s VT323 from `fonts.googleapis.com`, which means two
+third-party origins, a render-blocking round trip, a privacy dependency, and —
+the part that matters for §3.8 — the site **cannot work offline at all** until
+that is gone. Meanwhile the repository already ships `terminal.woff2` (11.7 KB)
+and has a `make font` target that subsets a font from the shell's own charset.
+Subsetting VT323 the same way and deleting the `<link>` from seven templates
+removes two DNS and TLS handshakes from every page load and is the single
+largest improvement available.
+
+**The content is eleven files totalling 14 KB, and it is fetched eleven
+times.** `index.json` is 3.2 KB; the ten per-page bodies are 10.8 KB. Embedding
+the bodies in `index.json` collapses eleven requests into one, and it has a
+second effect worth more than the bytes: **`cat` becomes synchronous.** Today
+`cat` returns "Reading X..." and prints the body from a fetch callback, which is
+why a missing file reports its error *after* the prompt has returned, and why
+`cat` is one of the four commands that needs the deferred-status machinery. With
+the content already in state, `cat` can return its output directly and the
+awkwardness disappears along with a chunk of complexity. It also makes the whole
+content set cacheable in one file, which is what §3.8 needs.
+
+**One asset is loaded by nothing.** `canvas-renderer.js` is 17 KB in the build
+output that no template imports. §3.2 decides whether it gets adopted or
+deleted; until then it is 6 KB gzipped of nothing.
+
+**One gap that is not about size: nothing is fingerprinted.** Filenames are
+`/js/terminal.js` and `/css/terminal.css`, with no content hash, and GitHub
+Pages does not let a project set `Cache-Control`. So a visitor who has the site
+cached can be served a stale `terminal.js` after a deploy, with no reliable way
+to bust it. Hashing filenames fixes it and costs nothing but a build step. It
+also becomes a correctness problem the moment a service worker is involved, so
+it belongs *before* §3.8 rather than after.
+
+### 3.8 Run with the network off
+
+**Yes, the whole site can work offline — including the terminal — and the
+question deserves an answer rather than an assumption.**
+
+The blocker is the font, and it is a single one: everything else the site needs
+is local. The kernel is a static `.wasm`, the CSS is local, the JavaScript is
+vendored, elasticlunr is vendored, and the content is static JSON. There is no
+service worker and no web manifest today, so nothing works offline — but there
+is nothing that *prevents* it either.
+
+This is a better fit than it looks, for a reason specific to this
+architecture. The kernel is stateless — state in, state out — so the only
+volatile state is `SystemState` plus `localStorage`, both of which a service
+worker does not touch. And the content is static files, which is the easiest
+possible thing to cache. A worker that precaches the shell (HTML, CSS, JS, the
+wasm, the font) and the content index would make every page and the whole
+terminal work with the network off.
+
+Honest limits, because "offline" is a word that hides things:
+
+- **`curl` and `ansi` do not work**, and correctly so — they need a network the
+  page does not have. The kernel already says so plainly rather than failing
+  obscurely. Offline is not a regression there; it is the existing behaviour.
+- **The wasm must compile from a cache entry.** `WebAssembly.instantiateStreaming`
+  needs a correct `application/wasm` Content-Type, and a cached response is
+  served from the cache with whatever headers it was stored with. If GitHub
+  Pages does not send the right type, the fallback is `arrayBuffer` — which the
+  glue should have anyway, and which costs one line.
+- **Updates need a versioned cache.** With unfingerprinted filenames (§3.7), a
+  worker cannot tell "same file, new content" from "same file". So §3.7's
+  fingerprinting is a prerequisite, not a companion.
+- **First visit still needs the network.** Obviously. The claim is that a second
+  visit needs none, and that the terminal — not just the static pages — keeps
+  working.
+
+What it buys is more than convenience on a plane. A terminal you can open in a
+dead spot is the difference between a site you read and a site you keep. And
+there is a second, quieter benefit: a service worker is the only place this
+project can put a caching policy at all, since GitHub Pages sets the headers.
+
+The test is free and should become a habit: **load the site, turn the network
+off, and use it.** Every page, and the terminal, including `cat` on a post,
+`bat`, `ls`, history, and the editor. That is a five-minute manual check, and it
+is the only way this claim stays true as the site changes.
 
 ---
 
@@ -206,11 +324,16 @@ Naming these is as useful as naming the rest.
 
 1. **§3.1 Composition** — `|`, `>` and globs. Highest leverage, smallest diff,
    and it is what the BusyBox exercise actually argued for.
-2. **§3.3 Test the front door** — 15 untested commands and a 130-second suite.
-   Everything else in this plan is safer to attempt once this is true.
+2. **§3.7 Minimise, in the order given** — four lines of build flags on the
+   largest asset in the build, then the font out of seven templates. Both are
+   measured, both are certain, and the font is the gate on §3.8.
 3. **§3.4 Make it writable** — a guestbook command. It is the only item here
    that changes what the site *is* rather than how it works, and it is built
    almost entirely from machinery that already exists.
+
+If the site is read on trains and in basements rather than at a desk, swap the
+first and third for **§3.8** — offline is worth more than a guestbook, and the
+terminal is the part that would notice.
 
 ## 7. Open questions this plan does not answer
 
