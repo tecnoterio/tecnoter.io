@@ -120,6 +120,12 @@ pub struct SystemState {
     /// because the kernel is stateless and an edit spans many calls.
     #[serde(default)]
     pub editor: crate::editor::Editor,
+    /// The exit status of the last command, as `echo $?` reports it.
+    ///
+    /// In state because the kernel is stateless — state in, state out — so a
+    /// module-level value would not survive a round trip through the browser.
+    #[serde(default)]
+    pub last_exit: u8,
     /// How many columns the terminal currently has. The display measures its
     /// own width and tells the shell, so anything that draws a box, wraps text
     /// or generates a line of rain draws to the width that exists rather than
@@ -234,6 +240,7 @@ impl Default for SystemState {
             matrix_remaining: 0,
             matrix_mode: String::new(),
             editor: crate::editor::Editor::default(),
+            last_exit: 0,
             cols: default_cols(),
         }
     }

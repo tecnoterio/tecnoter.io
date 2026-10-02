@@ -10,9 +10,17 @@ struct PageContent {
     pub content: String,
 }
 
-pub fn handle(state: &SystemState, args: Vec<&str>) -> String {
+/// The text, and whether it failed. The shell needs to know: a command that
+/// reports a missing file and leaves the previous status standing makes a
+/// script carry a failure forward until something else overwrites it.
+pub struct CatResult {
+    pub text: String,
+    pub failed: bool,
+}
+
+pub fn handle(state: &SystemState, args: Vec<&str>) -> CatResult {
     if args.is_empty() {
-        return "cat: missing operand".to_string();
+        return CatResult { text: "cat: missing operand".to_string(), failed: true };
     }
 
     let input_path = args[0];
@@ -30,12 +38,15 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> String {
         // value and never passes through the emit path, so `&rsquo;` rendered
         // literally for a visitor's own note and correctly for a page.
         let body = crate::text::decode_entities(&body);
-        return format!("{}\n{}", search_slug, body.trim_end_matches('\n'));
+        return CatResult { text: format!("{}\n{}", search_slug, body.trim_end_matches('\n')), failed: false };
     }
 
     let (title, item_url) = match crate::fs::content_url(state, search_slug) {
         Some(found) => found,
-        None => return format!("cat: {}: No such file or directory", input_path),
+        None => return CatResult {
+            text: format!("cat: {}: No such file or directory", input_path),
+            failed: true,
+        },
     };
 
     let url = if item_url.ends_with('/') {
@@ -71,5 +82,5 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> String {
         },
     );
 
-    format!("Reading {}...", display_title)
+    CatResult { text: format!("Reading {}...", display_title), failed: false }
 }

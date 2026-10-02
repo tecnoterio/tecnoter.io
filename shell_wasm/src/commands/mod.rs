@@ -17,6 +17,7 @@ pub mod cd;
 pub mod ansi;
 pub mod matrix;
 pub mod stats;
+pub mod echo;
 pub mod bat;
 pub mod pwd;
 pub mod mount;

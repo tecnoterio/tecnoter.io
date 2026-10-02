@@ -88,10 +88,11 @@ fn main() -> ExitCode {
 
     if let Some(command) = one_shot {
         // A one-shot command does not echo itself, so `tt "ls /"` is usable in
-        // a script without the output doubled.
+        // a script without the output doubled. The exit code is the command's
+        // own, so `tt "lss" || echo failed` works — it used to always be
+        // success, which made a shell script over it silently wrong.
         state = run_line(&mut state, &command);
-        let _ = state;
-        return ExitCode::SUCCESS;
+        return ExitCode::from(state.last_exit);
     }
 
     repl(&mut state)
@@ -111,14 +112,15 @@ fn repl(state: &mut SystemState) -> ExitCode {
             continue;
         }
         if trimmed == "exit" || trimmed == "logout" {
-            return ExitCode::SUCCESS;
+            return ExitCode::from(state.last_exit);
         }
         *state = run_line(state, trimmed);
         if interactive && state.login_state == "PROMPT" {
             print_prompt(state);
         }
     }
-    ExitCode::SUCCESS
+    // The last command's status, so a pipeline over the terminal behaves.
+    ExitCode::from(state.last_exit)
 }
 
 /// Run one line and render whatever the kernel returns. Returns the new state,

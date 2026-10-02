@@ -7,6 +7,31 @@ pub struct ProcessResult {
     pub lines: Vec<WasmLine>,
     pub next_state: SystemState,
     pub handled: bool,
+    /// The POSIX exit status. `None` means "this is not a command", which is the
+    /// case for a menu key, an internal tick, a line typed into the editor or a
+    /// step of the login flow. Those keep the previous status, so recalling
+    /// history does not zero it.
+    ///
+    /// Success is the default, not the absence: a command that runs and says
+    /// nothing about failing has succeeded, and has to say so, or a failure
+    /// before it would stick for ever.
+    pub status: Option<u8>,
+}
+
+/// POSIX exit statuses, named so the call sites read as prose.
+pub mod status {
+    /// A command ran and did what it was asked.
+    pub const OK: u8 = 0;
+    /// It failed: a bad password, a path that is not there, a delete that found
+    /// nothing.
+    pub const ERROR: u8 = 1;
+    /// Used wrongly: an unknown option, too many operands.
+    pub const MISUSE: u8 = 64;
+    /// The name could not be used: a filename with a path separator, a failed
+    /// write.
+    pub const CANNOT_CREATE: u8 = 73;
+    /// The name is not a command.
+    pub const NOT_FOUND: u8 = 127;
 }
 
 impl ProcessResult {
@@ -15,6 +40,24 @@ impl ProcessResult {
             lines: vec![WasmLine { text, line_type: "regular".to_string() }],
             next_state,
             handled: true,
+            status: Some(status::OK),
+        }
+    }
+
+    /// A line of output and a status, for the paths that know how it went.
+    pub fn failing(text: String, next_state: SystemState, status: u8) -> Self {
+        let mut result = Self::simple(text, next_state);
+        result.status = Some(status);
+        result
+    }
+
+    /// Not a command, but with something to say: the previous status stands.
+    pub fn carrying(text: String, next_state: SystemState) -> Self {
+        Self {
+            lines: vec![WasmLine { text, line_type: "regular".to_string() }],
+            next_state,
+            handled: true,
+            status: None,
         }
     }
 }
@@ -26,7 +69,14 @@ impl ProcessResult {
 /// straight to the display from a callback. Decoding both would decode twice,
 /// which is lossy.
 pub fn process_input(state: SystemState, input: &str) -> ProcessResult {
-    dispatch(state, input)
+    let mut result = dispatch(state, input);
+
+    // Stamped once here rather than at forty call sites, so a path that forgets
+    // is visibly the default rather than invisibly wrong. No status means the
+    // path was not a command, and the last real command's status stands.
+    let status = result.status.unwrap_or(result.next_state.last_exit);
+    result.next_state.last_exit = status;
+    result
 }
 
 fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
@@ -43,12 +93,12 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
     if state.login_state == "BBS_PAUSE" {
         state.login_state = state.return_state.clone();
         if state.login_state == "BBS_MAIN" {
-            return ProcessResult { lines: bbs::render_main_menu(&state), next_state: state, handled: true };
+            return ProcessResult { lines: bbs::render_main_menu(&state), next_state: state, handled: true, status: None };
         }
         if state.login_state == "BBS_POSTS" {
-            return ProcessResult { lines: bbs::render_post_list(&state), next_state: state, handled: true };
+            return ProcessResult { lines: bbs::render_post_list(&state), next_state: state, handled: true, status: None };
         }
-        return ProcessResult { lines: vec![], next_state: state, handled: true };
+        return ProcessResult { lines: vec![], next_state: state, handled: true, status: None };
     }
 
     if state.login_state == "PASSWORD" {
@@ -63,6 +113,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                 ],
                 next_state: state,
                 handled: true,
+                status: None,
             };
         } else {
             state.login_state = "LOGIN".to_string();
@@ -73,6 +124,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                 ],
                 next_state: state,
                 handled: true,
+                status: Some(status::ERROR),
             };
         }
     }
@@ -80,7 +132,9 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
     if state.login_state == "MAIL" {
         state.login_state = "PROMPT".to_string();
         state.mail_recipient = None;
-        return ProcessResult::simple("Mail sent.".to_string(), state);
+        // Not a command: the line was a message body, and the status of the
+        // `mail` that opened the prompt stands.
+        return ProcessResult::carrying("Mail sent.".to_string(), state);
     }
 
     if state.login_state == "EDITING" {
@@ -89,7 +143,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
 
     if state.login_state == "MESSAGE" {
         state.login_state = "PROMPT".to_string();
-        return ProcessResult::simple("Message sent.".to_string(), state);
+        return ProcessResult::carrying("Message sent.".to_string(), state);
     }
 
     if cmd_parts.is_empty() {
@@ -97,17 +151,25 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
             lines: vec![],
             next_state: state,
             handled: true,
+            status: None,
         };
     }
 
     let cmd = cmd_parts[0].to_lowercase();
+
+    // A line whose first word is a variable is an echo of itself. `echo $?` is
+    // the documented way to read a status, but a bare `$?` is what people type
+    // first, and "command not found" is a poor answer to it.
+    if cmd.starts_with('$') {
+        return ProcessResult::simple(commands::echo::handle(&state, vec![input]), state);
+    }
 
     // Checked before anything runs, so a mistyped option is reported rather
     // than ignored. Internal commands and the menu keystrokes are exempt: they
     // are not a command line.
     if !cmd.starts_with('_') && !state.login_state.starts_with("BBS") {
         if let Some(problem) = crate::registry::check_args(&cmd, &cmd_parts[1..]) {
-            return ProcessResult::simple(problem, state);
+            return ProcessResult::failing(problem, state, status::MISUSE);
         }
     }
 
@@ -136,6 +198,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                     ],
                     next_state: state,
                     handled: true,
+                    status: None,
                 };
             },
             "_start_login" => {
@@ -144,6 +207,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                     lines: vec![],
                     next_state: state,
                     handled: true,
+                    status: None,
                 };
             },
             "_login" => {
@@ -165,6 +229,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                         ],
                         next_state: state,
                         handled: true,
+                        status: None,
                     };
                 } else {
                     return ProcessResult {
@@ -173,6 +238,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                         ],
                         next_state: state,
                         handled: true,
+                        status: Some(status::ERROR),
                     };
                 }
             },
@@ -187,12 +253,13 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                     lines,
                     next_state: state,
                     handled: true,
+                    status: None,
                 };
             },
             "_history_push" => {
                 let line = cmd_parts[1..].join(" ");
                 state.push_history(&line);
-                return ProcessResult { lines: vec![], next_state: state, handled: true };
+                return ProcessResult { lines: vec![], next_state: state, handled: true, status: None };
             }
             "_history_prev" => {
                 let entry = state.history_prev().unwrap_or_default();
@@ -200,6 +267,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                     lines: vec![WasmLine { text: entry, line_type: "history".to_string() }],
                     next_state: state,
                     handled: true,
+                    status: None,
                 };
             }
             "_history_next" => {
@@ -208,6 +276,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                     lines: vec![WasmLine { text: entry, line_type: "history".to_string() }],
                     next_state: state,
                     handled: true,
+                    status: None,
                 };
             }
             "_matrix_tick" => {
@@ -218,9 +287,10 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                         lines: vec![WasmLine { text, line_type: "matrix-line".to_string() }],
                         next_state: state,
                         handled: true,
+                        status: None,
                     };
                 }
-                return ProcessResult { lines: vec![], next_state: state, handled: true };
+                return ProcessResult { lines: vec![], next_state: state, handled: true, status: None };
             }
             _ => {}
         }
@@ -237,7 +307,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                         let output = commands::cat::handle(&state, vec![slug]);
                         state.return_state = "BBS_MAIN".to_string();
                         state.login_state = "BBS_PAUSE".to_string();
-                        return ProcessResult::simple(output, state);
+                        return ProcessResult::simple(output.text, state);
                     }
                 } else if state.login_state == "BBS_POSTS" {
                     let filtered_posts: Vec<_> = if state.cwd.starts_with("/categories/") {
@@ -255,7 +325,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                         let output = commands::cat::handle(&state, vec![&post.slug]);
                         state.return_state = "BBS_MAIN".to_string();
                         state.login_state = "BBS_PAUSE".to_string();
-                        return ProcessResult::simple(output, state);
+                        return ProcessResult::simple(output.text, state);
                     }
                 } else if state.login_state == "BBS_CATEGORIES" {
                     let mut cats: Vec<String> = state.posts.iter().flat_map(|p| p.categories.clone()).collect();
@@ -264,7 +334,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                     if num <= cats.len() {
                         state.cwd = format!("/categories/{}", cats[num - 1]);
                         state.login_state = "BBS_POSTS".to_string();
-                        return ProcessResult { lines: bbs::render_post_list(&state), next_state: state, handled: true };
+                        return ProcessResult { lines: bbs::render_post_list(&state), next_state: state, handled: true, status: None };
                     }
                 }
             }
@@ -277,28 +347,28 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
             },
             "m" => {
                 state.login_state = "BBS_MAIN".to_string();
-                return ProcessResult { lines: bbs::render_main_menu(&state), next_state: state, handled: true };
+                return ProcessResult { lines: bbs::render_main_menu(&state), next_state: state, handled: true, status: None };
             },
             "r" | "l" => {
                 state.login_state = "BBS_POSTS".to_string();
-                return ProcessResult { lines: bbs::render_post_list(&state), next_state: state, handled: true };
+                return ProcessResult { lines: bbs::render_post_list(&state), next_state: state, handled: true, status: None };
             },
             "s" => {
                 state.return_state = "BBS_MAIN".to_string();
                 state.login_state = "BBS_PAUSE".to_string();
-                return ProcessResult { lines: bbs::render_system_stats(&state), next_state: state, handled: true };
+                return ProcessResult { lines: bbs::render_system_stats(&state), next_state: state, handled: true, status: None };
             },
             "c" => {
                 state.login_state = "BBS_CATEGORIES".to_string();
-                return ProcessResult { lines: bbs::render_category_list(&state), next_state: state, handled: true };
+                return ProcessResult { lines: bbs::render_category_list(&state), next_state: state, handled: true, status: None };
             },
             "u" => {
                 state.return_state = "BBS_MAIN".to_string();
                 state.login_state = "BBS_PAUSE".to_string();
-                return ProcessResult { lines: bbs::render_user_list(&state), next_state: state, handled: true };
+                return ProcessResult { lines: bbs::render_user_list(&state), next_state: state, handled: true, status: None };
             },
             "?" | "h" | "help" => {
-                return ProcessResult { lines: bbs::render_help(&state), next_state: state, handled: true };
+                return ProcessResult { lines: bbs::render_help(&state), next_state: state, handled: true, status: None };
             },
             _ => {}
          }
@@ -314,8 +384,13 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
         "ls" => ProcessResult::simple(commands::ls::handle(&state, cmd_parts[1..].to_vec()), state),
         "cd" => {
             let res = commands::cd::handle(&state, cmd_parts[1..].to_vec());
+            let failed = !res.message.is_empty();
             state.cwd = res.new_path;
-            ProcessResult::simple(res.message, state)
+            if failed {
+                ProcessResult::failing(res.message, state, status::ERROR)
+            } else {
+                ProcessResult::simple(res.message, state)
+            }
         },
         "stats" => ProcessResult::simple(commands::stats::handle(&state), state),
         "whoami" => ProcessResult::simple(commands::whoami::handle(&state), state),
@@ -336,6 +411,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                 lines: vec![WasmLine { text: art, line_type: "cowsay".to_string() }],
                 next_state: state,
                 handled: true,
+                status: None,
             }
         },
         "uptime" => {
@@ -358,66 +434,80 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                 match sub_cmd.as_str() {
                     "r" | "l" => {
                         state.login_state = "BBS_POSTS".to_string();
-                        return ProcessResult { lines: bbs::render_post_list(&state), next_state: state, handled: true };
+                        return ProcessResult { lines: bbs::render_post_list(&state), next_state: state, handled: true, status: None };
                     },
                     "c" => {
                         state.login_state = "BBS_CATEGORIES".to_string();
-                        return ProcessResult { lines: bbs::render_category_list(&state), next_state: state, handled: true };
+                        return ProcessResult { lines: bbs::render_category_list(&state), next_state: state, handled: true, status: None };
                     },
                     "s" => {
                         state.return_state = "BBS_MAIN".to_string();
                         state.login_state = "BBS_PAUSE".to_string();
-                        return ProcessResult { lines: bbs::render_system_stats(&state), next_state: state, handled: true };
+                        return ProcessResult { lines: bbs::render_system_stats(&state), next_state: state, handled: true, status: None };
                     },
                     "u" => {
                         state.return_state = "BBS_MAIN".to_string();
                         state.login_state = "BBS_PAUSE".to_string();
-                        return ProcessResult { lines: bbs::render_user_list(&state), next_state: state, handled: true };
+                        return ProcessResult { lines: bbs::render_user_list(&state), next_state: state, handled: true, status: None };
                     },
                     _ => {
                         state.login_state = "BBS_MAIN".to_string();
-                        return ProcessResult { lines: bbs::render_main_menu(&state), next_state: state, handled: true };
+                        return ProcessResult { lines: bbs::render_main_menu(&state), next_state: state, handled: true, status: None };
                     }
                 }
             }
             state.login_state = "BBS_MAIN".to_string();
-            return ProcessResult { lines: bbs::render_main_menu(&state), next_state: state, handled: true };
+            return ProcessResult { lines: bbs::render_main_menu(&state), next_state: state, handled: true, status: None };
         },
-        "cat" => ProcessResult::simple(commands::cat::handle(&state, cmd_parts[1..].to_vec()), state),
+        "cat" => {
+            let res = commands::cat::handle(&state, cmd_parts[1..].to_vec());
+            if res.failed {
+                ProcessResult::failing(res.text, state, status::ERROR)
+            } else {
+                ProcessResult::simple(res.text, state)
+            }
+        }
         "pwd" => ProcessResult::simple(commands::pwd::handle(&state), state),
+        "echo" => ProcessResult::simple(commands::echo::handle(&state, cmd_parts[1..].to_vec()), state),
         "mount" => ProcessResult::simple(commands::mount::handle(&state), state),
         "bat" => {
             let (mut lines, message) = commands::bat::handle(&state, cmd_parts[1..].to_vec());
             if !message.is_empty() {
                 lines.push(WasmLine { text: message, line_type: "regular".to_string() });
             }
-            return ProcessResult { lines, next_state: state, handled: true };
+            return ProcessResult { lines, next_state: state, handled: true, status: None };
         }
         "mail" => {
             if cmd_parts.len() < 2 {
-                return ProcessResult::simple("Usage: mail [username]".to_string(), state);
+                return ProcessResult::failing("mail: missing operand".to_string(), state, status::MISUSE);
             }
             state.mail_recipient = Some(cmd_parts[1].to_string());
             state.login_state = "MAIL".to_string();
+            // A command that ran: it accepted the addressee. The line that
+            // follows is the body, and that is the part which is not a command.
             ProcessResult {
                 lines: vec![],
                 next_state: state,
                 handled: true,
+                status: Some(status::OK),
             }
         },
         "msg" | "message" => {
             state.login_state = "MESSAGE".to_string();
+            // A command that ran: it accepted the addressee. The line that
+            // follows is the body, and that is the part which is not a command.
             ProcessResult {
                 lines: vec![],
                 next_state: state,
                 handled: true,
+                status: Some(status::OK),
             }
         },
         "edit" => {
             let name = cmd_parts.get(1).copied().unwrap_or("");
             if !name.is_empty() {
                 if let Err(reason) = crate::storage::validate(name) {
-                    return ProcessResult::simple(format!("edit: {}", reason), state);
+                    return ProcessResult::failing(format!("edit: {}", reason), state, status::CANNOT_CREATE);
                 }
             }
             let body = if name.is_empty() { String::new() } else { crate::storage::read(name).unwrap_or_default() };
@@ -431,19 +521,27 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
             }];
             lines.push(crate::editor::help());
             state.login_state = "EDITING".to_string();
-            return ProcessResult { lines: lines.into_iter().map(|t| WasmLine { text: t, line_type: "regular".to_string() }).collect(), next_state: state, handled: true };
+            return ProcessResult { lines: lines.into_iter().map(|t| WasmLine { text: t, line_type: "regular".to_string() }).collect(), next_state: state, handled: true, status: None };
         }
         "rm" => {
             let name = match cmd_parts.get(1) {
                 Some(n) => *n,
-                None => return ProcessResult::simple("Usage: rm [file]".to_string(), state),
+                None => return ProcessResult::failing("rm: missing operand".to_string(), state, status::MISUSE),
             };
-            if let Err(reason) = crate::storage::validate(name) {
-                return ProcessResult::simple(format!("rm: {}", reason), state);
+            if name.is_empty() {
+                return ProcessResult::failing("rm: missing operand".to_string(), state, status::MISUSE);
             }
+            // A name that cannot be *created* is not a name that cannot be
+            // removed: `rm /nope` is a file that is not there, which is an
+            // error, not a refused creation. Validating the filename here
+            // reported 73 for a plain missing file.
             return match crate::storage::remove(name) {
                 Ok(()) => ProcessResult::simple(format!("rm: removed {}", name), state),
-                Err(_) => ProcessResult::simple(format!("rm: {}: no such file", name), state),
+                Err(_) => ProcessResult::failing(
+                    format!("rm: cannot remove '{}': No such file or directory", name),
+                    state,
+                    status::ERROR,
+                ),
             };
         }
         "clear" => {
@@ -451,6 +549,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                 lines: vec![WasmLine { text: "".to_string(), line_type: "clearScreen".to_string() }],
                 next_state: state,
                 handled: true,
+                status: None,
             }
         },
         "matrix" => {
@@ -463,6 +562,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                 lines: vec![WasmLine { text: "".to_string(), line_type: "clearScreen".to_string() }],
                 next_state: state,
                 handled: true,
+                status: None,
             };
         },
         "ansi" => {
@@ -471,6 +571,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                 lines: vec![],
                 next_state: state,
                 handled: true,
+                status: None,
             }
         },
         "exit" => {
@@ -478,6 +579,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                 lines: vec![WasmLine { text: "exit".to_string(), line_type: "internalInstruction".to_string() }],
                 next_state: state,
                 handled: true,
+                status: None,
             }
         },
         "man" => ProcessResult::simple(commands::man::handle(cmd_parts[1..].to_vec()), state),
@@ -496,6 +598,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                     ],
                     next_state: state,
                     handled: true,
+                    status: None,
                 };
             }
             ProcessResult::simple(output, state)
@@ -504,14 +607,16 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
             // Silence here reads as a broken shell. `stats` was advertised by
             // help and routed nowhere, and the only clue was nothing at all.
             match crate::registry::closest(&cmd) {
-                Some(suggested) => ProcessResult::simple(
+                Some(suggested) => ProcessResult::failing(
                     format!("{}: command not found. Did you mean '{}'?",
                         cmd, suggested.name),
                     state,
+                    status::NOT_FOUND,
                 ),
-                None => ProcessResult::simple(
+                None => ProcessResult::failing(
                     format!("{}: command not found. Type 'help' for the list.", cmd),
                     state,
+                    status::NOT_FOUND,
                 ),
             }
         }
@@ -527,7 +632,7 @@ fn editor_line(mut state: SystemState, input: &str) -> ProcessResult {
         Line::Text(text) => {
             state.editor.lines.push(text);
             state.editor.dirty = true;
-            ProcessResult { lines: vec![], next_state: state, handled: true }
+            ProcessResult { lines: vec![], next_state: state, handled: true, status: None }
         }
         Line::Command(command) => {
             let output = state.editor.command(&command);
@@ -548,5 +653,99 @@ fn editor_line(mut state: SystemState, input: &str) -> ProcessResult {
             state.editor = crate::editor::Editor::default();
             ProcessResult::simple(message, state)
         }
+    }
+}
+
+#[cfg(test)]
+mod exit_status_tests {
+    use super::*;
+
+    /// Feed a sequence of lines through one session, so a later line can see
+    /// what an earlier one left behind — which is the only way these are
+    /// meaningful. Each line used to get a fresh state, so a test could not
+    /// check that one thing does not disturb another.
+    fn session(lines: &[&str]) -> Vec<u8> {
+        let mut state = SystemState::default();
+        let mut out = Vec::new();
+        for line in lines {
+            state = process_input(state, line).next_state;
+            out.push(state.last_exit);
+        }
+        out
+    }
+
+    /// The status of a single command, from a fresh session.
+    fn status(input: &str) -> u8 {
+        session(&[input])[0]
+    }
+
+    #[test]
+    fn a_command_that_works_succeeds() {
+        assert_eq!(status("whoami"), status::OK);
+        assert_eq!(status("ls"), status::OK);
+        assert_eq!(status("pwd"), status::OK);
+    }
+
+    #[test]
+    fn a_name_that_is_not_a_command_is_127() {
+        assert_eq!(status("lss"), status::NOT_FOUND);
+        assert_eq!(status("zzzz"), status::NOT_FOUND);
+    }
+
+    #[test]
+    fn a_missing_file_is_an_error() {
+        assert_eq!(status("cat /nope"), status::ERROR);
+    }
+
+    #[test]
+    fn a_bad_option_or_operand_count_is_misuse() {
+        assert_eq!(status("ls -a"), status::MISUSE);
+        assert_eq!(status("whoami extra"), status::MISUSE);
+        assert_eq!(status("ls /pages /posts"), status::MISUSE);
+    }
+
+    #[test]
+    fn a_delete_that_finds_nothing_is_an_error() {
+        assert_eq!(status("rm nothing-here"), status::ERROR);
+    }
+
+    #[test]
+    fn a_failure_does_not_stick_after_a_success() {
+        // The one that was easy to get wrong: with "no status" meaning "keep
+        // the previous one", a successful command left the failure in place for
+        // ever, so `echo $?` reported 127 after a perfectly good `whoami`.
+        assert_eq!(
+            session(&["lss", "whoami", "pwd"]),
+            vec![status::NOT_FOUND, status::OK, status::OK]
+        );
+    }
+
+    #[test]
+    fn a_keystroke_that_is_not_a_command_leaves_the_status_alone() {
+        // Recalling history runs a command to answer a question. If it set a
+        // status, the last real command would be forgotten before the visitor
+        // could look at it.
+        assert_eq!(
+            session(&["lss", "_history_push ls", "_history_prev", "_matrix_tick"]),
+            vec![status::NOT_FOUND; 4]
+        );
+    }
+
+    #[test]
+    fn a_sub_prompt_is_a_command_but_its_body_is_not() {
+        // `mail jane` runs and succeeds, so the status is its own. The line
+        // after it is a message body: not a command, so it keeps the status the
+        // command left rather than claiming a success of its own.
+        assert_eq!(
+            session(&["lss", "mail jane", "the body"]),
+            vec![status::NOT_FOUND, status::OK, status::OK]
+        );
+    }
+
+    #[test]
+    fn the_status_is_readable_as_dollar_question() {
+        let mut state = SystemState::default();
+        state = process_input(state, "lss").next_state;
+        assert_eq!(commands::echo::handle(&state, vec!["$?"]), "127");
     }
 }
