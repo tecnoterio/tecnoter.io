@@ -1,6 +1,6 @@
 # Commands Reference
 
-The command table lives in `shell_wasm/src/registry.rs` and is the **only**
+The command table lives in `shell/src/registry.rs` and is the **only**
 place a command is listed. `help`, `man`, tab completion and the
 "command not found" suggestion all read from it, so they cannot disagree —
 which they did, four times over, before the table existed.

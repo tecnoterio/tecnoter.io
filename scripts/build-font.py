@@ -98,7 +98,7 @@ def stand_ins() -> list[str]:
     """
     result = subprocess.run(
         ["cargo", "run", "--quiet", "--manifest-path",
-         str(REPO / "shell_wasm" / "Cargo.toml"), "--bin", "shell-substitutions"],
+         str(REPO / "shell" / "Cargo.toml"), "--bin", "shell-substitutions"],
         capture_output=True, text=True, cwd=REPO, check=True,
     )
     return [line for line in result.stdout.split("\n") if line]
@@ -108,7 +108,7 @@ def charset() -> list[str]:
     """The characters the shell says it can display, from the shell itself."""
     result = subprocess.run(
         ["cargo", "run", "--quiet", "--manifest-path",
-         str(REPO / "shell_wasm" / "Cargo.toml"), "--bin", "shell-charset"],
+         str(REPO / "shell" / "Cargo.toml"), "--bin", "shell-charset"],
         capture_output=True, text=True, cwd=REPO, check=True,
     )
     return [line for line in result.stdout.split("\n") if line]
@@ -147,7 +147,7 @@ def main() -> int:
             f"{FAMILY} has no glyph for {len(missing)} character(s) the shell "
             f"claims to display: {''.join(missing)}\n"
             f"  either pick another FONT_FAMILY, or remove them from the charset "
-            f"in shell_wasm/src/charset.rs so the renderer draws its fallback."
+            f"in shell/src/charset.rs so the renderer draws its fallback."
         )
     print(f"  every character is covered by the source font")
 

@@ -11,7 +11,7 @@ site is built by Zola.
 ```
 ├── content/            # Markdown. The single source of truth
 ├── data/               # fortunes.toml, site_content.toml
-├── shell_wasm/         # the shell, in Rust. Becomes WASM for the browser,
+├── shell/         # the shell, in Rust. Becomes WASM for the browser,
 │                      # and a native binary for the terminal
 ├── templates/          # Zola / Tera templates
 ├── static/             # js, css, fonts. WASM is built into static/js/wasm
@@ -35,7 +35,7 @@ make test           # Rust unit tests + the kernel smoke test in a browser
 
 ## Two front doors, one kernel
 
-`shell_wasm` is a library. The browser reaches it through the `#[wasm_bindgen]`
+`shell` is a library. The browser reaches it through the `#[wasm_bindgen]`
 exports in `lib.rs`; your terminal reaches the same modules through
 `src/bin/tt.rs`. `make shell` runs it, or `tt "ls -l /pages"` for one command.
 
@@ -65,7 +65,7 @@ real fix is upstream, in `scripts/zola/build-index-json.py`.
 
 ## The command table
 
-`shell_wasm/src/registry.rs` is the only place a command is listed. `help`,
+`shell/src/registry.rs` is the only place a command is listed. `help`,
 `man`, completion and the "command not found" suggestion all read it. It used to
 be written out four times and they disagreed — `help` advertised `stats`, which
 nothing routed. When adding a command, add it there **and** add the dispatch arm;
@@ -96,7 +96,7 @@ decides *when*.
 
 ## The render layer is not the kernel
 
-`shell_wasm/src/render/` holds what draws the screen: the cell grid, the glyph
+`shell/src/render/` holds what draws the screen: the cell grid, the glyph
 charset, and the browser-facing exports. It is separated because the dependency
 shape makes it a real seam, not by convention:
 
@@ -113,7 +113,7 @@ interpreter. **"Kernel" means that, not the crate.** Using it for the whole crat
 is what hid the split.
 
 The other naming problem: the package is `tecnoter-shell`, but the directory is
-`shell_wasm/`, and most of the shell is not WebAssembly — it now runs natively as
+`shell/`, and most of the shell is not WebAssembly — it now runs natively as
 `tt`. Renaming the directory to `shell/` is the obvious next step, deliberately
 left undone because `make dev` watches that path and a rename would break a
 running watcher.
@@ -137,10 +137,10 @@ what the same rule implies for the renderer that is being evaluated.
 
 Concretely, when touching the shell:
 
-- Directory contents come from `shell_wasm/src/fs.rs`, derived from
+- Directory contents come from `shell/src/fs.rs`, derived from
   `SystemState`. Do not build a filesystem in JS.
 - A command that needs to emit a line implements it in
-  `shell_wasm/src/commands/`. Rust reaching back into JS to re-enter a JS
+  `shell/src/commands/`. Rust reaching back into JS to re-enter a JS
   implementation via an `internalInstruction` string is the smell to look for;
   the only instructions that remain are things a browser alone can do (open a
   URL, blank the window).
@@ -177,7 +177,7 @@ per-page output format, so they cannot be templates.
 | File | Read by | Purpose |
 |------|---------|---------|
 | `index.json` | `static/js/system.js` | posts, pages, socials, fortunes, systemInfo |
-| `<section>/<slug>/index.json` | `shell_wasm/src/commands/cat.rs` | page body, for `cat` |
+| `<section>/<slug>/index.json` | `shell/src/commands/cat.rs` | page body, for `cat` |
 
 Consequences worth remembering:
 
@@ -222,9 +222,9 @@ prose did not change, the converter probably regressed.
 
 ## Adding a command
 
-1. `shell_wasm/src/commands/<name>.rs` with `pub fn handle(state, args) -> String`
-2. Register it in `shell_wasm/src/shell.rs`
-3. `cd shell_wasm && cargo build` to check
+1. `shell/src/commands/<name>.rs` with `pub fn handle(state, args) -> String`
+2. Register it in `shell/src/shell.rs`
+3. `cd shell && cargo build` to check
 4. `make build-wasm` to get it into the browser
 5. `make test` — a command that needs the network or a timer has to be checked
    in the browser half, because `cargo test` cannot reach either
@@ -260,6 +260,11 @@ The index, the hub, and the standalone `/terminal/` page use separate templates.
 page. Mode switching happens in `static/js/system.js` via `state.systemMode`.
 
 ## History
+
+The directory was `shell_wasm/` until it was renamed: the package is
+`tecnoter-shell`, it is not mostly WebAssembly, and it runs natively as `tt`.
+The migration write-ups and the changelog still say `shell_wasm/`, because
+they record what was true at the time.
 
 `docs/hugo-to-zola-migration.md` records the Zola port: what Tera and Hugo
 disagree about, and the traps. `docs/architecture.md` covers the terminal

@@ -2,8 +2,8 @@
 resources/_gen/
 
 # Rust/WASM build
-shell_wasm/target/
-shell_wasm/pkg/
+shell/target/
+shell/pkg/
 
 # OS
 .DS_Store

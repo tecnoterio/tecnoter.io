@@ -57,7 +57,7 @@ jobs:
       # it would be undone on the next run.
       - name: Build WASM
         run: |
-          cd shell_wasm
+          cd shell
           wasm-pack build --target web --out-dir ../static/js/wasm
 
       - name: Build site

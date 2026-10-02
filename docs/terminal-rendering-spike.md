@@ -36,8 +36,8 @@ document's word for it.
 
 | Piece | Where | Lines |
 |---|---|---:|
-| Cell grid: wrap, scroll, resize, text | `shell_wasm/src/grid.rs` | 430 |
-| The renderer's front door | `shell_wasm/src/screen_api.rs` | 130 |
+| Cell grid: wrap, scroll, resize, text | `shell/src/grid.rs` | 430 |
+| The renderer's front door | `shell/src/screen_api.rs` | 130 |
 | WebGL2 renderer and glyph atlas | `static/js/canvas-renderer.js` | 380 |
 | The test page | `tests/webgl-spike.html` | — |
 

@@ -13,7 +13,7 @@
 //!
 //! ## Why the crate is not called what it is called
 //!
-//! The package is `tecnoter-shell` and this directory was `shell_wasm/`, which
+//! The package is `tecnoter-shell` and this directory was `shell/`, which
 //! is wrong in both directions: most of the shell is not WebAssembly, and it now
 //! runs natively on a terminal, and "kernel" was being used in the documentation
 //! for the whole crate, which is what made the split invisible. Here the kernel

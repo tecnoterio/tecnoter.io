@@ -33,7 +33,7 @@ build: build-wasm
 	@echo "build complete: $$(du -sh public | cut -f1) in public/"
 
 build-wasm:
-	cd shell_wasm && wasm-pack build --target web --out-dir ../static/js/wasm
+	cd shell && wasm-pack build --target web --out-dir ../static/js/wasm
 
 # `make build` fails when content changes, because the parity reference is a
 # snapshot rather than a live comparison. Run this to accept the new baseline.
@@ -60,7 +60,7 @@ serve:
 # loop look broken.
 dev: build-content
 	(trap 'kill 0' SIGINT; \
-	 cargo watch -C shell_wasm -s "wasm-pack build --target web --out-dir ../static/js/wasm" & \
+	 cargo watch -C shell -s "wasm-pack build --target web --out-dir ../static/js/wasm" & \
 	 (zola serve --port 1111) & \
 	 wait)
 
@@ -79,12 +79,12 @@ spike: build
 # different front door. The binary is thin on purpose — every decision it makes
 # is the kernel's.
 shell: build
-	@cd shell_wasm && cargo run --release --bin tt
+	@cd shell && cargo run --release --bin tt
 
 test: test-rust test-kernel
 
 test-rust:
-	cd shell_wasm && cargo test
+	cd shell && cargo test
 
 # The kernel is WebAssembly, so the only honest way to test it end to end is in
 # a browser. A missing browser skips; a failing test does not.
@@ -99,4 +99,4 @@ test-kernel:
 
 clean:
 	rm -rf public
-	cd shell_wasm && cargo clean
+	cd shell && cargo clean
