@@ -93,6 +93,46 @@ serialized on every keystroke. `ls` only needs the names, and those come from
 | `ping` | Round-trip through the kernel |
 | `clear`, `exit` | Screen and session |
 
+## Exit status
+
+Every command returns a status, and `echo $?` prints the last one. A missing
+file, a refused argument, a failed fetch and `rm` on something that is not there
+all report non-zero, so a command that fails says so instead of printing nothing
+and looking like it worked.
+
+The values are the POSIX ones, named in `shell::status` so the call sites read
+as prose:
+
+| | |
+|---|---|
+| `0` | the command did what it was asked |
+| `1` | it failed: a path that is not there, a delete that found nothing |
+| `64` | used wrongly: an unknown option, too many operands |
+| `65` | the data was not what the command expected — a page whose body is not the JSON it claims to be |
+| `73` | a name could not be used: a filename with a path separator, a failed write |
+| `127` | not a command |
+
+Four commands — `cat`, `bat`, `curl` and `ansi` — finish *after* they are
+dispatched, because the fetch resolves on a later turn of the event loop. At
+the moment they run there is nothing to report, so their outcome is recorded
+when the fetch resolves and carried by the next command:
+
+```
+$ curl https://example.invalid/nope
+error: could not fetch https://example.invalid/nope
+$ echo $?
+1
+```
+
+That is as close as a browser gets to a shell that blocks. The fetch lands in
+milliseconds, long before the next line is typed, so the status is there. It is
+*taken* rather than read, so it is reported once and the command after that is
+clean again. The alternative was a status that was always zero for exactly the
+commands most likely to be wrong.
+
+`$?` is read on the **next line**, not chained: there is no `;`, `&&` or `|`, so
+`curl <bad>; echo $?` would pass one argument to `curl` and print it.
+
 ## Not found
 
 An unknown command says so, and suggests the nearest match:

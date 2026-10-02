@@ -1,7 +1,7 @@
 # Terminal rendering spike
 
-**Status: prototype built and measured. Verdict: viable, with three conditions
-and one open question. Not adopted — nothing in the site uses it yet.**
+**Status: prototype built and measured. Verdict: viable, with three conditions.
+Not adopted — nothing in the site uses it yet.**
 
 The terminal display is a hand-rolled DOM appender in `static/js/`. It is the
 weakest part of the site and the part with the least external constraint on it.
@@ -28,7 +28,8 @@ thing that could have ended it, and it does not: a transparent text layer over
 the canvas keeps selection, find-in-page and screen readers working, verified in
 a browser rather than argued for.
 
-Three conditions, and one open question, below. The prototype is 16 checks in
+Three conditions below, and the scrollback question that was open alongside them
+is now answered. The prototype is 16 checks in
 `tests/webgl-spike.html` — run it and read the results rather than taking this
 document's word for it.
 
@@ -36,10 +37,13 @@ document's word for it.
 
 | Piece | Where | Lines |
 |---|---|---:|
-| Cell grid: wrap, scroll, resize, text | `shell/src/grid.rs` | 430 |
-| The renderer's front door | `shell/src/screen_api.rs` | 130 |
-| WebGL2 renderer and glyph atlas | `static/js/canvas-renderer.js` | 380 |
+| Cell grid: wrap, scroll, scrollback, resize, text | `shell/src/render/grid.rs` | 609 |
+| The renderer's front door | `shell/src/render/screen_api.rs` | 128 |
+| WebGL2 renderer and glyph atlas | `static/js/canvas-renderer.js` | 458 |
 | The test page | `tests/webgl-spike.html` | — |
+
+(The grid and the screen API moved under `render/` when the render layer was
+separated from the kernel; the spike named them at their original paths.)
 
 The grid is in Rust, which is the point: wrapping, scrolling and the text a
 reader selects all have to agree with each other, and three implementations of
@@ -78,7 +82,7 @@ wanted. The brief was less JavaScript and more WebAssembly. The grid does move
 logic into WebAssembly, and cheaply — 7.4 KB for the wrapping, the scrolling and
 the adaptive sizing. But the renderer that draws it is JavaScript, and it is not
 small. The canvas path costs about 6.6 KB more than the DOM display it replaces,
-before any scrollback region is built, and the payoff is the look and the
+before the scrollback region was built, and the payoff is the look and the
 adaptive grid rather than the size.
 
 ### The three conditions
@@ -103,19 +107,44 @@ selection and find-in-page were fine and the screen was quietly missing content.
 There is now an explicit notdef glyph, and the test verifies it by reading the
 atlas's own pixels back rather than assuming it drew.
 
-### The open question: scrollback
+### Scrollback: the open question, now answered
 
 A cell grid is screen-sized. The DOM display is a scrolling document, so every
-line ever printed is still there to scroll back to. The prototype's buffer is
-one screen tall, and scrolling discards the top row.
+line ever printed is still there to scroll back to. The first version of the
+prototype's buffer was one screen tall, and scrolling discarded the top row.
 
 For a terminal that is normal. For a site whose terminal mode is a way of
 **reading posts**, it is not. A visitor who has scrolled past a paragraph cannot
-get it back. This is the one thing to answer before adopting the canvas, and it
+get it back. This was the one thing to answer before adopting the canvas, and it
 is not an aesthetic question — it is the same reason the DOM mirror is not
-optional. Either the grid keeps a scrollback region above the screen, or the
-renderer is limited to short-lived output — `matrix`, `ansi`, the BBS — and
-long content stays in the DOM.
+optional.
+
+**The grid keeps a scrollback region above the screen.** The row leaving the top
+of the buffer is not discarded; it is pushed onto a history of rows, so the
+screen is the *tail* of a transcript that also exists above it. The two are
+deliberately separate, because they answer different questions:
+
+| | |
+|---|---|
+| `transcript()` | every line, the whole scrollback. This is what the text layer carries, so the page can be searched and selected. |
+| `viewport(offset)` | one screen's worth of it, `offset` lines back from the live bottom. This is what the canvas draws, because a canvas draws a screen. |
+
+Scrolling back is clamped at both ends: it stops at the first line rather than
+showing a blank screen, and it stops at the live view rather than running off
+the end. `max_scrollback()` says how far back is available, and `clear_history()`
+is what `clear` calls — the screen keeps running, the reader just stops being
+able to scroll.
+
+**History is capped at 5000 lines.** A row is a `char` per column plus its text,
+so at 200 columns a hundred thousand lines is tens of megabytes, and a visitor
+browsing a site is not reading that far. What is kept is the most recent, and
+the cap is asserted by a test rather than left to review.
+
+The limit this does *not* remove: nothing draws the scrolled-back view yet. The
+grid answers the question the DOM display answers, and the renderer still draws
+the live bottom, so the site is unchanged until the renderer is adopted. The
+alternative that was on the table — restrict the canvas to short-lived output
+and leave long content in the DOM — is now unnecessary, and is not the design.
 
 ### What the prototype deliberately does not do
 
@@ -354,7 +383,7 @@ build the mirror first and the character-cell renderer second.
 ## Exit criteria, answered
 
 - **The chosen renderer** — a cell grid in Rust, drawn with WebGL2 from a glyph
-  atlas, over a transparent text mirror. Not adopted; see the open question.
+  atlas, over a transparent text mirror. Not adopted; see the status above.
 - **Measured sizes** — +7.4 KB of WebAssembly, +14.2 KB of JavaScript that would
   replace rather than add to the DOM appender, +571 lines of Rust.
 - **The DOM mirror is affordable** — a transparent layer with the same text,
@@ -364,8 +393,9 @@ build the mirror first and the character-cell renderer second.
   quotes all render in the grid; the mirror carries them as text for selection.
   Nothing has to be dropped to the static site.
 - **Migration cost** — the grid is built and tested; the renderer draws. What is
-  left is scrollback, colour, the cursor, and a webfont.
+  left is the scrolled-back view reaching the renderer, colour, the cursor, and a
+  webfont.
 
 If none of the options had survived, that would have been a successful spike.
-This one did, which means the next decision is whether scrollback is worth a
-scrollback region.
+This one did, and the question that was left open — whether a scrollback region
+was worth building — is now built and tested.

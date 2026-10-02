@@ -7,9 +7,149 @@ the dates work landed, not releases.
 
 ---
 
+## Unreleased — BusyBox in the browser, measured and declined
+
+**Status: measured and declined. No code was kept; this is what the measurement
+was worth.**
+
+The question was narrow on purpose: **can a real Unix userland run in a plain
+static page** — no server runtime, no special response headers, no build step at
+the visitor's end? A broad question would not have got an answer, and the
+negative answer was easy to believe, because BusyBox forks, execs, reads
+`/proc` and talks to a tty, and none of that obviously belongs in a browser.
+
+**It can.** BusyBox 1.38 compiled to a WebAssembly core module, 52 applets,
+instantiated by a plain page with `WebAssembly.instantiate` and nothing in
+between. Typing at it works: `echo`, `seq` and `grep --help` all answer.
+
+| | Bytes | Gzipped |
+|---|---:|---:|
+| The userland, wasm plus glue | 363,755 | 165,698 |
+| This site's kernel, on every page | 334,893 | 138,524 |
+| Ratio | 1.09x | 1.20x |
+
+So a whole Unix userland costs about what this shell costs, and 166 KB gzipped
+on top of it. That is nowhere near the 3x the first candidates implied, and the
+reason is also the finding: **the build that fits the budget has no shell and
+no networking**, which are the only two parts that would have been wanted here.
+No `ash` means the `|` and `>` this terminal lacks cannot come from BusyBox; no
+`wget` means a static page has no network identity to lend, so the applet that
+would have replaced `curl` is not there either. What survived — `grep`, `sed`,
+`awk`, `sort` — is text utilities over a filesystem that would be the wrong one:
+BusyBox brings its own, and a second filesystem over the same content is the
+exact failure that put the virtual filesystem in the kernel in the first place.
+
+**The static-page constraint turned out not to be the hard one**, which is
+worth knowing. The WASI runtimes want `SharedArrayBuffer`, which wants
+COOP/COEP, and GitHub Pages cannot set response headers — that alone would have
+ended it. The emscripten build does not touch it, and the page asserts both
+rather than assuming them.
+
+**And our own shell can call one** — which is the finding that made the first
+question worth asking, and it is not the obvious answer. The kernel is
+WebAssembly, and **WebAssembly cannot instantiate WebAssembly**: there is no
+nested instantiation in any shipping browser, so an applet cannot be linked in
+and called, not even though both are the same language. What the kernel does
+instead is what `http.rs` already does for a URL — it decides, and the host
+executes. A command parses the line, checks the applet name, and asks for one
+applet through a sixth seam; a host object runs it and hands back the output. The
+decision stays in Rust, the execution happens in the page, and the rule that
+JavaScript owns the DOM survives: a line of host code that chose *which* applet
+would be the violation, and there is none.
+
+**The exit status is the sharpest limit, and it is the kind that ships silently.**
+This build does not propagate an applet's status at all: `grep` with no match
+returns 0, and an applet that does not exist prints "applet not found" and *also*
+returns 0. An applet that failed quietly is indistinguishable from one that
+worked. Any integration has to reconstruct what it can see — a missing applet is
+127, stderr means failure — and, when it is guessing, record **nothing**. A
+quiet failure then leaves `$?` showing the previous command's status, which is a
+reading; reporting 0 would be a claim. The `curl` work is why that is a decision
+rather than an oversight, and it is the single strongest argument against
+adopting any of this.
+
+**The filesystem is the other one, and it is a design choice rather than a
+defect.** `busybox ls /` lists BusyBox's own root — `dev`, `home`, `proc`,
+`tmp` — and not one of this shell's directories. Mounting the site's content
+into it would make the integration worth having and would also make a *fourth*
+copy of the directory tree, with no test able to catch the two disagreeing: the
+exact failure that put the virtual filesystem in the kernel in the first place.
+So it stays unmounted, and the manual says what the command cannot do rather
+than letting someone find out by typing a path.
+
+Written up in full — the measurements, the three candidates that did not work,
+and the prototype that was built, verified in a browser and then removed — in
+[`docs/busybox-spike.md`](docs/busybox-spike.md), which also carries the
+digests and the steps to repeat the measurement. Nothing in the site depends on
+any of it.
+
+---
+
+## Unreleased — The grid remembers what it printed
+
+**Status: done in the kernel, not yet drawn. 212 Rust tests.**
+
+The one question the rendering spike left open was scrollback, and it has the
+answer now: **the cell grid keeps a scrollback region above the screen.** The
+row that leaves the top of the buffer is pushed onto a history of rows instead
+of being discarded, so the screen is the tail of a transcript that also exists
+above it.
+
+This is the same argument the DOM mirror is not optional, applied to the canvas.
+A terminal that discards what it printed is a display; the terminal here is a way
+of reading posts, and a visitor who has scrolled past a paragraph has to be able
+to get back to it.
+
+The two are deliberately separate, because they answer different questions. The
+**transcript** is everything, and is what the text layer carries so the page can
+be searched and selected. The **viewport** is one screen's worth of it, a given
+number of lines back from the live bottom, and is what the canvas draws — a
+canvas draws a screen, and drawing ten thousand lines of scrollback on a
+200-column terminal is the same cost whether or not anyone is reading it.
+Scrolling back is clamped at both ends: it stops at the first line rather than
+showing a blank screen, and it stops at the live view.
+
+**History is capped at 5000 lines**, keeping the most recent. A row is a `char`
+per column plus its text, so unbounded history on a wide terminal is tens of
+megabytes for a visitor who scrolled for fun. `clear` empties it and leaves the
+screen running.
+
+What a visitor sees has not changed: the site still uses the DOM display, and
+the renderer still draws the live bottom. This is the grid half of the answer,
+tested on its own.
+
+### Nesting in a list, which was flat at every level
+
+Two causes, and the second hid the first. The render loop stripped a line's
+leading whitespace before the list item ever saw it, so the measurement of how
+far in a bullet sat was always zero — which is why adding two spaces on top had
+looked like an indent. And the command line trimmed every line it read, so a
+line typed into the editor lost its leading whitespace on the way in: a note
+containing a list was flattened before it was ever stored. A command is still
+trimmed; a line typed into the editor is not.
+
+### A command that fails after it returns now reports it
+
+`cat`, `bat`, `curl` and `ansi` finish *after* they are dispatched — the fetch
+resolves on a later turn of the event loop — so at the moment they run there is
+nothing to report, and all four reported success whatever happened. The four
+most likely commands to fail were the four that could not say so.
+
+The outcome is now recorded when the fetch resolves and carried by the next
+command, so `curl <bad>` followed by `echo $?` shows the failure. It is taken rather than
+read, so it is reported once and the command after that is clean again. This is
+as close as a browser gets to a shell that blocks. The exit statuses are
+documented in [`docs/commands.md`](docs/commands.md).
+
+A page whose body arrived but was not the JSON it claims to be was silent too:
+the raw text was printed, so it looked like a page that had loaded. That is bad
+data, and it reports 65.
+
+---
+
 ## Unreleased — The shell moved into the kernel
 
-**Status: done. Verified by 191 Rust tests and 61 browser checks.**
+**Status: done. Verified by 212 Rust tests and 61 browser checks.**
 
 The terminal had two implementations of the same behaviour: the Rust shell that
 decides what a command does, and a JavaScript layer that decided the rest. Path
@@ -198,9 +338,10 @@ with the WebGL option and images in the terminal.
 
 **Status: prototype built, measured, and not adopted.** The verdict is that a
 canvas can draw this terminal and its text survives it, which was the one thing
-that could have ended the approach. Three conditions and one open question are
-written up in
-[`docs/terminal-rendering-spike.md`](docs/terminal-rendering-spike.md).
+that could have ended the approach. Three conditions are written up in
+[`docs/terminal-rendering-spike.md`](docs/terminal-rendering-spike.md), along
+with the scrollback question that was open alongside them and is now answered —
+the grid keeps a history above the screen, capped at 5000 lines.
 
 **The cell grid is in Rust**, because wrapping, scrolling and the text a reader
 selects all have to agree with each other, and the display already disagreed
@@ -233,11 +374,14 @@ atlas carries what the site uses but not every script a visitor might type. And
 a character with no glyph must be *marked*: the first fallback drew nothing, so
 text vanished silently, which is the worst version of that bug.
 
-**The open question is scrollback.** A cell grid is one screen tall; the DOM
-display keeps every line. For a site whose terminal mode is a way of reading
-posts, losing the ability to scroll back to a paragraph is not an aesthetic
-trade. That is the next thing to decide, and it is the reason nothing in the
-site uses the renderer yet.
+**Scrollback was the open question, and the answer was to keep it.** A cell grid
+is one screen tall; the DOM display keeps every line. For a site whose terminal
+mode is a way of reading posts, losing the ability to scroll back to a paragraph
+is not an aesthetic trade. The grid now holds a history above the screen and
+separates the whole transcript — what the text layer carries for search and
+selection — from the viewport, which is one screen's worth and is what a canvas
+draws. That is the last of the spike's blockers at the grid level; what remains
+is getting it adopted.
 
 ---
 
