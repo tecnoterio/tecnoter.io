@@ -30,6 +30,11 @@ pub fn process_input(state: SystemState, input: &str) -> ProcessResult {
 }
 
 fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
+    // The clock belongs to the shell, not to the front door that happens to be
+    // running it. Both used to set this themselves and disagreed about the
+    // format, so `motd` and `stats` reported the same moment two ways.
+    state.system_info.current_date = crate::clock::date_string();
+
     // Quoted arguments survive, so `cat "my page"` is one argument. See tokenize.
     let owned: Vec<String> = crate::tokenize::tokenize(input);
     let cmd_parts: Vec<&str> = owned.iter().map(String::as_str).collect();

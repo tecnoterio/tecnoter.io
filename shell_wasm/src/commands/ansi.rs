@@ -58,6 +58,17 @@ pub fn strip_escapes(text: &str) -> String {
                     previous = next;
                 }
             }
+            Some('(') | Some(')') => {
+                // A character-set designation takes an *intermediate* byte and
+                // then the name of the set, so ESC ( B is three bytes.
+                //
+                // The generic branch below drops the ESC and one more
+                // character, which consumed the intermediate and left the set
+                // name to be printed. Every real .ans file opens by selecting a
+                // character set, so the art began with a stray "B".
+                chars.next(); // the intermediate byte
+                chars.next(); // the name of the set
+            }
             _ => {
                 // A two-character escape, or a stray ESC; drop just the ESC.
                 chars.next();
@@ -125,6 +136,25 @@ mod tests {
         // the title printed as text and rang a bell.
         assert_eq!(strip_escapes("\u{1b}]0;Some Title\u{7}ART"), "ART");
         assert_eq!(strip_escapes("\u{1b}]0;Some Title\u{1b}\\ART"), "ART");
+    }
+
+    #[test]
+    fn a_charset_designation_is_removed_rather_than_printed() {
+        // Every real .ans file opens with one of these, so handling only CSI
+        // meant the set name was printed as the first line of the art.
+        //
+        // ESC ( and ESC ) are *intermediate* bytes, so the set name follows
+        // and three bytes go in total.
+        assert_eq!(strip_escapes("\u{1b}(BART"), "ART");
+        assert_eq!(strip_escapes("\u{1b}(0ART"), "ART");
+        assert_eq!(strip_escapes("\u{1b})0ART"), "ART");
+    }
+
+    #[test]
+    fn a_two_byte_escape_leaves_the_next_character_alone() {
+        // ESC * and the other set selectors are *final* bytes, so the character
+        // after one is content, not part of the sequence.
+        assert_eq!(strip_escapes("\u{1b}*ART"), "ART");
     }
 
     #[test]

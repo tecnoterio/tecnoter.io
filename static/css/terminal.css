@@ -15,6 +15,15 @@
 
    0xProto Nerd Font Mono, under the SIL Open Font License. Regenerate with
    `make font`, or switch family with FONT_FAMILY=<name> make font. */
+/* One place for the terminal's type size. The canvas renderer reads this rather
+   than carrying its own copy: the grid's cell metrics come from the font, so if
+   the two disagreed the mirror's text would not line up with the pixels drawn
+   over it. */
+:root {
+  --terminal-font-size: 18px;
+  --terminal-line-height: 1.6;
+}
+
 @font-face {
   font-family: 'TecnoterMono';
   src: url('../fonts/terminal.woff2') format('woff2');
@@ -85,7 +94,8 @@ body.mode-bw.mode-terminal {
 #terminal {
   display: none;
   font-family: 'TecnoterMono', ui-monospace, monospace;
-  font-size: 21px;
+  font-size: var(--terminal-font-size);
+  line-height: var(--terminal-line-height);
   text-shadow: 0 0 5px rgba(255, 176, 0, 0.4);
 }
 

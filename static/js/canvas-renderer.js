@@ -99,10 +99,14 @@ void main() {
 
 /// Drawn in place of a character the atlas does not carry.
 export class CanvasRenderer {
-  constructor(container, { kernel, font = '21px TecnoterMono, ui-monospace, monospace', preserveDrawingBuffer = false } = {}) {
+  constructor(container, { kernel, font, preserveDrawingBuffer = false } = {}) {
     this.container = container;
     this.kernel = kernel;
-    this.font = font;
+    // Read the font from the container rather than carrying a copy. The cell
+    // metrics come from the font, so a copy here that drifted from the
+    // stylesheet would leave the mirror's text not lining up with the pixels
+    // drawn over it.
+    this.font = font || this.readFont();
     // The kernel's own list of displayable characters, or ASCII if it could not
     // be asked — a renderer with no glyphs cannot draw anything, and failing
     // loudly beats drawing a black screen.
@@ -169,9 +173,11 @@ export class CanvasRenderer {
   async whenFontReady() {
     if (!document.fonts) return false;
     try {
-      // The family name the stylesheet declares, at a size the browser will
-      // not skip as too small to matter.
-      await document.fonts.load('21px TecnoterMono');
+      // The size the container actually uses, so the browser does not skip the
+      // load as irrelevant, and the family it declares.
+      const style = getComputedStyle(this.container);
+      const family = (style.fontFamily || 'monospace').split(',')[0].trim().replace(/^['"]|['"]$/g, '');
+      await document.fonts.load(`${style.fontSize || '16px'} ${family}`);
       await document.fonts.ready;
     } catch (error) {
       // A font that fails to load is not fatal: the atlas still draws, using
@@ -184,6 +190,14 @@ export class CanvasRenderer {
     this.fit();
     this.dirty = true;
     return true;
+  }
+
+  /** The font the container is actually rendering with. */
+  readFont() {
+    const style = getComputedStyle(this.container);
+    const family = style.fontFamily || 'monospace';
+    const size = style.fontSize || '16px';
+    return `${size} ${family}`;
   }
 
   buildProgram() {

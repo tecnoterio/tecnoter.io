@@ -20,7 +20,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use tecnoter_shell::state::{Fortune, Page, Post, Social, SystemInfo, SystemState};
-use tecnoter_shell::{clock, shell};
+use tecnoter_shell::shell;
 
 const DEFAULT_STATE: &str = "public/index.json";
 
@@ -77,7 +77,9 @@ fn main() -> ExitCode {
     // terminal there is no login, so say so rather than pretending otherwise.
     state.login_state = "PROMPT".to_string();
     state.is_authenticated = true;
-    state.version = env!("CARGO_PKG_VERSION").to_string();
+    // The version is the site's, loaded from the content above. It used to be
+    // overwritten with this crate's version, so `whoami`, `stats` and `mount`
+    // reported a different version depending on which front door you asked.
 
     let interactive = one_shot.is_none() && io::stdin().is_terminal();
     if interactive {
@@ -262,7 +264,6 @@ fn load_state(path: &PathBuf) -> Result<SystemState, String> {
         };
     }
 
-    state.system_info.current_date = clock::now_string();
     Ok(state)
 }
 

@@ -274,7 +274,6 @@ function initTerminal() {
       state.socials = data.socials || window.siteSocial || [];
       state.fortunes = data.fortunes || window.siteFortunes || [];
       state.systemInfo = data.systemInfo || state.systemInfo;
-      state.systemInfo.currentDate = new Date().toDateString();
 
       // No virtual filesystem is built here. `fs.rs` derives the directory
       // tree from the state the kernel already has, so a second copy here was

@@ -125,9 +125,9 @@ export function syncState(newState) {
 export function processWithWasm(line) {
   if (!wasm) return false;
 
-  if (state.systemInfo) {
-    state.systemInfo.currentDate = new Date().toDateString();
-  }
+  // currentDate is set by the shell, from the same clock it uses everywhere
+  // else. It used to be set here as well, which meant the browser and the
+  // command line reported the moment in two different formats.
   // The shell draws to the width it is told about, so the width has to be told
   // before the command runs rather than after.
   syncColumns();

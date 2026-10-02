@@ -229,10 +229,30 @@ export function initListeners(handlers) {
         if (state.loginState.startsWith("BBS")) run("q");
       }
 
-      if (e.ctrlKey) {
-        if (k === "u") { e.preventDefault(); input.value = ""; input.style.width = "1ch"; clearSuggestion(); }
-        else if (k === "c") { e.preventDefault(); clearSuggestion(); if (state.loginState === "PROMPT") print(`${getPS1()} ${input.value}^C`); else print("^C"); input.value = ""; input.style.width = "1ch"; }
-        else if (k === "d") { e.preventDefault(); onLogout(); }
+      // The interrupt keys, each doing what a terminal does with it.
+      //
+      // Ctrl-D used to log out from anywhere, abandoning whatever was half
+      // typed. It is end-of-input, so it ends the session only when the line is
+      // already empty; with text pending it does nothing, which is what leaves
+      // the line alone rather than throwing it away.
+      if (e.ctrlKey && !e.altKey && !e.metaKey) {
+        if (k === "l") {
+          e.preventDefault();
+          run("clear");
+        } else if (k === "u") {
+          e.preventDefault();
+          setInputValue("");
+          clearSuggestion();
+        } else if (k === "c") {
+          e.preventDefault();
+          clearSuggestion();
+          if (state.loginState === "PROMPT") print(`${getPS1()} ${input.value}^C`);
+          else print("^C");
+          setInputValue("");
+        } else if (k === "d") {
+          e.preventDefault();
+          if (input.value === "") onLogout();
+        }
       }
 
       if (e.key === "Enter") {

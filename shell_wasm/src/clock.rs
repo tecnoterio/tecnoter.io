@@ -21,6 +21,37 @@ pub fn now_string() -> String {
     format_epoch(secs)
 }
 
+/// The short form: "Thu Oct 01 2026".
+///
+/// The two front doors used to set this field themselves — the browser with
+/// `toDateString`, the command line with the full timestamp — so `motd` and
+/// `stats` reported a different shape of the same moment depending on where you
+/// ran them. The clock owns it now.
+#[cfg(target_arch = "wasm32")]
+pub fn date_string() -> String {
+    js_sys::Date::new_0()
+        .to_date_string()
+        .as_string()
+        .unwrap_or_default()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn date_string() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    date_string_from_epoch(secs)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn date_string_from_epoch(secs: i64) -> String {
+    let days = secs.div_euclid(86_400);
+    let (year, month, day) = civil_from_days(days);
+    let weekday = WEEKDAYS[days.rem_euclid(7) as usize];
+    format!("{} {} {:02} {}", weekday, MONTHS[(month - 1) as usize], day, year)
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 const WEEKDAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
 
@@ -116,6 +147,14 @@ mod tests {
     #[test]
     fn formats_the_epoch_as_a_date() {
         assert!(format_epoch(0).starts_with("Thu Jan 01 1970 00:00:00"));
+    }
+
+    #[test]
+    fn the_short_form_is_the_shape_the_browser_shows() {
+        // "Thu Jan 01 1970" — the epoch, which is also the case that pins the
+        // weekday, since 1970-01-01 was a Thursday.
+        assert_eq!(date_string_from_epoch(0), "Thu Jan 01 1970");
+        assert_eq!(date_string_from_epoch(1_789_000_000), "Thu Sep 10 2026");
     }
 
     #[test]
