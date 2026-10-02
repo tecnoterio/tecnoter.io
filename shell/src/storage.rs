@@ -32,8 +32,10 @@ pub fn validate(name: &str) -> Result<(), String> {
     if name.is_empty() {
         return Err("filename cannot be empty".to_string());
     }
-    if name.len() > 64 {
-        return Err("filename is too long".to_string());
+    // Characters, not bytes. A byte limit refuses a perfectly reasonable name:
+    // 40 CJK characters is 120 bytes and was rejected as too long.
+    if name.chars().count() > 64 {
+        return Err("filename is too long (64 characters)".to_string());
     }
     if name.contains('/') || name.contains('\\') {
         return Err(format!("'{}' contains a path separator", name));
@@ -210,5 +212,12 @@ mod tests {
     #[test]
     fn an_over_long_filename_is_refused() {
         assert!(validate(&"a".repeat(65)).is_err());
+    }
+
+    #[test]
+    fn the_length_limit_counts_characters_not_bytes() {
+        // 40 CJK characters is 120 bytes. A byte limit called that too long.
+        assert!(validate(&"字".repeat(40)).is_ok());
+        assert!(validate(&"字".repeat(65)).is_err());
     }
 }

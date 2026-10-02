@@ -24,25 +24,20 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> CatResult {
     }
 
     let input_path = args[0];
-    let resolved_path = crate::fs::resolve_path(&state.cwd, input_path);
-
-    // Be permissive the way the shell has always been: "bio", "/pages/bio" and
-    // "pages/bio" should all reach the same page.
-    let search_slug = resolved_path.split('/').last().unwrap_or(input_path);
-    let search_slug = if search_slug.is_empty() { input_path } else { search_slug };
+    let leaf = input_path.split('/').filter(|s| !s.is_empty()).last().unwrap_or(input_path);
 
     // A file the visitor created with `edit` is stored locally rather than
     // fetched, so it is checked before the network path.
-    if let Some(body) = crate::storage::read(search_slug) {
+    if let Some(body) = crate::storage::read(leaf) {
         // Decoded here as well as in `ui::emit`: a stored file is returned as a
         // value and never passes through the emit path, so `&rsquo;` rendered
         // literally for a visitor's own note and correctly for a page.
         let body = crate::text::decode_entities(&body);
-        return CatResult { text: format!("{}\n{}", search_slug, body.trim_end_matches('\n')), failed: false };
+        return CatResult { text: format!("{}\n{}", leaf, body.trim_end_matches('\n')), failed: false };
     }
 
-    let (title, item_url) = match crate::fs::content_url(state, search_slug) {
-        Some(found) => found,
+    let (title, item_url) = match crate::fs::resolve_content(state, input_path) {
+        Some(found) => (found.title, found.url),
         None => return CatResult {
             text: format!("cat: {}: No such file or directory", input_path),
             failed: true,

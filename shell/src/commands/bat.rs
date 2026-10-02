@@ -33,20 +33,24 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> (Vec<WasmLine>, String) {
     }
 
     let input_path = args[0];
-    let resolved = crate::fs::resolve_path(&state.cwd, input_path);
-    let leaf = resolved.split('/').last().unwrap_or(input_path);
-    let slug = if leaf.is_empty() { input_path } else { leaf };
+    let leaf = input_path.split('/').filter(|s| !s.is_empty()).last().unwrap_or(input_path);
 
     // A file the visitor wrote with `edit` is already text: render it directly
     // rather than looking for a Markdown source.
-    if let Some(body) = crate::storage::read(slug) {
-        return (render(&body, state.cols), format!("bat: {}", slug));
+    if let Some(body) = crate::storage::read(leaf) {
+        // The label goes first, like every other reading command. It used to be
+        // appended after the content, so the page printed and then "bat: x"
+        // underneath it like a footer.
+        let mut out = vec![crate::WasmLine { text: leaf.to_string(), line_type: "regular".to_string() }];
+        out.extend(render(&body, state.cols));
+        return (out, String::new());
     }
 
-    let (_, item_url) = match crate::fs::content_url(state, slug) {
-        Some(found) => found,
+    let (title, item_url) = match crate::fs::resolve_content(state, input_path) {
+        Some(found) => (found.title, found.url),
         None => return (vec![], format!("bat: {}: No such file or directory", input_path)),
     };
+    let _ = title;
 
     let url = if item_url.ends_with('/') {
         format!("{}index.md", item_url)
@@ -55,7 +59,7 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> (Vec<WasmLine>, String) {
     };
 
     let message = format!("Rendering {}...", input_path);
-    let label = slug.to_string();
+    let label = leaf.to_string();
     // The fetch callback outlives this function's borrow of the state, so the
     // width is copied out here rather than captured.
     let width = state.cols;
