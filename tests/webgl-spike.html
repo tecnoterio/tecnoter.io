@@ -31,7 +31,14 @@
   .pass { color: #0f0; } .fail { color: #f55; } .note { color: #888; }
   /* The grid container. Its size is the only thing that has to change to test a
      different viewport, which is the point of the adaptive sizing. */
-  #grid { position: relative; flex: 1; min-height: 300px; overflow: hidden; }
+  /* The container is where the font is set: the renderer reads its computed
+     font, and the text layer below inherits it. */
+  #grid {
+    position: relative; flex: 1; min-height: 300px; overflow: hidden;
+    font-family: 'TecnoterMono', ui-monospace, monospace;
+    font-size: var(--terminal-font-size, 18px);
+    line-height: var(--terminal-line-height, 1.6);
+  }
   #grid canvas { position: absolute; inset: 0; }
   /* The mirror: real text, transparent, on top of the canvas. This is what
      makes the display selectable, findable and readable aloud. */
@@ -39,7 +46,6 @@
     position: absolute; inset: 0; margin: 0; padding: 0;
     color: transparent; background: transparent; caret-color: transparent;
     white-space: pre; overflow: hidden; user-select: text; -webkit-user-select: text;
-    font-family: 'VT323', monospace; font-size: 21px; line-height: 1.6;
   }
   #mirror::selection { background: #ffb00066; color: transparent; }
   .controls { padding: 8px 14px; display: flex; gap: 8px; flex-wrap: wrap; }
