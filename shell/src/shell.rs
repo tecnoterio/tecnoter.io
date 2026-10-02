@@ -608,6 +608,20 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
         },
         "matrix" => {
             let mode = if cmd_parts.len() > 1 { cmd_parts[1] } else { "binary" };
+            if !commands::matrix::MODES.contains(&mode) {
+                // The character set is chosen by name, and an unknown one used
+                // to become binary rain without a word. Every other argument-
+                // taking command refuses a value it cannot use.
+                return ProcessResult::failing(
+                    format!(
+                        "matrix: unknown mode '{}' (known: {})",
+                        mode,
+                        commands::matrix::MODES.join(", ")
+                    ),
+                    state,
+                    status::MISUSE,
+                );
+            }
             state.matrix_mode = mode.to_string();
             state.matrix_remaining = commands::matrix::LINE_COUNT;
             // The kernel decides the run is over once the counter hits zero; the

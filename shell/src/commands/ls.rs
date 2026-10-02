@@ -105,7 +105,7 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> String {
     };
 
     if !long_format {
-        return files.join("  ");
+        return wrap(&files, state.cols);
     }
 
     let mut output = String::new();
@@ -131,6 +131,31 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> String {
         }
     }
     output.trim_end().to_string()
+}
+
+/// Lay entries out across as many lines as the terminal is wide.
+///
+/// `ls` was the one command that did not wrap: every entry went on one line,
+/// however many there were, and a terminal cannot lay that out. Everything else
+/// in the shell takes the width, so this does too.
+fn wrap(entries: &[String], width: usize) -> String {
+    let width = width.max(20);
+    let mut out = String::new();
+    let mut column = 0usize;
+
+    for entry in entries {
+        let length = entry.chars().count();
+        if column > 0 && column + length + 2 > width {
+            out.push('\n');
+            column = 0;
+        } else if column > 0 {
+            out.push(' ');
+            column += 1;
+        }
+        out.push_str(entry);
+        column += length;
+    }
+    out
 }
 
 fn long_line(name: &str, entry: &Entry) -> String {
@@ -168,7 +193,8 @@ mod tests {
     #[test]
     fn a_directory_lists_its_entries() {
         let state = state_with_content();
-        assert_eq!(handle(&state, vec![]), "categories  pages  posts  tags");
+        // Single spaces, as ls prints them. It used to join with two.
+        assert_eq!(handle(&state, vec![]), "categories pages posts tags");
         assert_eq!(handle(&state, vec!["/posts"]), "hello");
     }
 
@@ -199,6 +225,38 @@ mod tests {
         let out = handle(&state, vec!["-l", "/"]);
         let dir_line = out.lines().find(|l| l.ends_with("posts")).unwrap();
         assert!(dir_line.starts_with("drwxr-xr-x"), "{}", dir_line);
+    }
+
+    #[test]
+    fn a_listing_is_laid_out_across_lines_at_the_terminals_width() {
+        // It used to join everything onto one line, however many entries there
+        // were, which a terminal cannot lay out.
+        let entries: Vec<String> = (0..40).map(|i| format!("entry-number-{:02}", i)).collect();
+        let listing = wrap(&entries, 40);
+        for line in listing.lines() {
+            assert!(line.chars().count() <= 40, "line too long: {}", line);
+        }
+        assert!(listing.lines().count() > 1, "40 entries should not fit on one line");
+        // And nothing is lost on the way.
+        assert_eq!(listing.split_whitespace().count(), entries.len());
+    }
+
+    #[test]
+    fn a_listing_that_fits_stays_on_one_line() {
+        let entries: Vec<String> = ["a", "b", "c"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(wrap(&entries, 40), "a b c");
+    }
+
+    #[test]
+    fn a_narrow_terminal_still_lays_out() {
+        // The width comes from the viewport and a container can briefly report
+        // something absurd during a layout pass.
+        let entries: Vec<String> = ["alpha", "beta", "gamma"].iter().map(|s| s.to_string()).collect();
+        let listing = wrap(&entries, 0);
+        assert!(!listing.is_empty());
+        for line in listing.lines() {
+            assert!(line.chars().count() <= 20, "line too long: {}", line);
+        }
     }
 
     #[test]

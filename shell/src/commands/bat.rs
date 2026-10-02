@@ -172,8 +172,11 @@ pub fn render(markdown: &str, width: usize) -> Vec<WasmLine> {
             } else {
                 "•"
             };
+            // The indent comes from the source, so it is already the number of
+            // columns the nesting is worth. Adding two more on top indented
+            // every nested item twice as far as it was written.
             out.push(line(
-                format!("{:indent$}  {marker} {}", "", inline(body)),
+                format!("{:indent$}{marker} {}", "", inline(body), indent = indent + 2),
                 "md-list",
             ));
             paragraph_open = false;
