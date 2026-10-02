@@ -1,18 +1,8 @@
 import { state, rememberCommand, previousCommand, nextCommand, suggestFor, completeFor } from '/js/system.js';
-import { input, print, getPS1, updatePrompt, suggestionElement } from '/js/ui.js';
-import { renderHubContent, populateHubPosts } from '/js/fbui.js';
+import { input, print, getPS1, suggestionElement } from '/js/ui.js';
+import { populateHubPosts } from '/js/fbui.js';
 
 let run;
-
-/**
- * Apply a Tab press. The kernel has already decided what to do — complete one
- * candidate, extend to the shared prefix, or list them — so this only writes the
- * result into the input.
- */
-export function handleAutocomplete() {
-  if (!window.terminalSystem?.wasm) return;
-  applyCompletion(completeFor(input.value, state.tabCount));
-}
 
 /** Write a decision the kernel has already made into the input. */
 function applyCompletion(result) {

@@ -1,4 +1,4 @@
-import { state, VALID_USERS, syncState, initWasm, wasm } from '/js/system.js';
+import { state, syncState, initWasm, wasm } from '/js/system.js';
 
 /* -------------------------
    SESSIONS & LOGOUT
@@ -280,74 +280,53 @@ function initTerminal() {
       // tree from the state the kernel already has, so a second copy here was
       // only able to disagree with it.
 
-      // Now load the module dependencies
-      Promise.all([
-        import('/js/ui.js'),
-        import('/js/commands.js'),
-        import('/js/listeners.js')
-      ]).then(([uiModule, commandsModule, listenersModule]) => {
-        // Capture from UI
-        initUIElements = uiModule.initUIElements;
-        print = uiModule.print;
-        updatePrompt = uiModule.updatePrompt;
-        getPS1 = uiModule.getPS1;
-        
-        // Capture from Commands
-        run = commandsModule.run;
-        
-        // Capture from Listeners
-        initListeners = listenersModule.initListeners;
-
-        // Initialize UI
-        if (!initUIElements()) {
-           console.warn("UI elements not found during initTerminal");
-        }
-        
-        // Sync references
-        input = uiModule.input;
-        output = uiModule.output;
-        
-        initListeners({ onLogout: logout, onLogin: handleLogin });
-        
-        // Only auto-boot on the index page if in terminal mode
-        if (state.systemMode === 'TERMINAL' && !window.isInternalPage) {
-            boot();
-        } else {
-            // In HUB mode or internal page, just ready the gateway
-            print("KERNEL LOADED (JS-WASM GATEWAY ONLINE)", "bbs-footer");
-        }
-      }).catch(err => {
-        console.error("Module loading sequence failed:", err);
-      });
+      startShell();
     })
-.catch((err) => {
+    .catch((err) => {
+      // The shell starts anyway. Without content it has no posts or pages to
+      // list, but a terminal that refuses to start is worse than an empty one,
+      // and the failure is already logged above.
       console.error("Error loading system content:", err);
-      // Load modules even if fetch fails
-      Promise.all([
-        import('/js/ui.js'),
-        import('/js/commands.js'),
-        import('/js/listeners.js')
-      ]).then(([uiModule, commandsModule, listenersModule]) => {
-        initUIElements = uiModule.initUIElements;
-        print = uiModule.print;
-        updatePrompt = uiModule.updatePrompt;
-        getPS1 = uiModule.getPS1;
-        run = commandsModule.run;
-        initListeners = listenersModule.initListeners;
-
-        if (!initUIElements()) {
-           console.warn("UI elements not found during initTerminal");
-        }
-        
-        input = uiModule.input;
-        output = uiModule.output;
-        
-        initListeners({ onLogout: logout, onLogin: handleLogin });
-        if (state.systemMode === 'TERMINAL') boot();
-      }).catch(err => {
-        console.error("Module loading sequence failed:", err);
-      });
+      startShell();
     });
+}
+
+/**
+ * Load the display modules and wire the shell together.
+ *
+ * This was written out twice — once after a successful content fetch and once
+ * after a failed one — and the copies had already drifted: the failure path
+ * lost the `!window.isInternalPage` guard, so a failed fetch on an internal page
+ * booted the terminal where the success path deliberately would not.
+ */
+async function startShell() {
+  const [uiModule, commandsModule, listenersModule] = await Promise.all([
+    import('/js/ui.js'),
+    import('/js/commands.js'),
+    import('/js/listeners.js')
+  ]);
+
+  initUIElements = uiModule.initUIElements;
+  print = uiModule.print;
+  updatePrompt = uiModule.updatePrompt;
+  getPS1 = uiModule.getPS1;
+  run = commandsModule.run;
+  initListeners = listenersModule.initListeners;
+
+  if (!initUIElements()) {
+    console.warn("UI elements not found during initTerminal");
+  }
+
+  input = uiModule.input;
+  output = uiModule.output;
+
+  initListeners({ onLogout: logout, onLogin: handleLogin });
+
+  if (state.systemMode === 'TERMINAL' && !window.isInternalPage) {
+    boot();
+  } else {
+    print("KERNEL LOADED (JS-WASM GATEWAY ONLINE)", "bbs-footer");
+  }
 }
 
 window.terminalBoot = boot;

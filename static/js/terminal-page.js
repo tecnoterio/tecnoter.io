@@ -2,7 +2,7 @@
 // full CRT terminal on the index page
 // but as a module so the WASM dispatcher and print() shim initialise in order.
 
-import { state, initWasm, processWithWasm } from '/js/system.js';
+import { initWasm, processWithWasm } from '/js/system.js';
 
 const output = document.getElementById('terminal-output');
 const input = document.getElementById('cmd-input');

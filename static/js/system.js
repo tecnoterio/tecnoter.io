@@ -21,10 +21,6 @@ const defaultHistory = [
 ];
 const savedHistory = JSON.parse(localStorage.getItem('tecnoter_history') || JSON.stringify(defaultHistory));
 
-window.getSystemDate = () => {
-  return new Date().toString();
-};
-
 export const state = {
   cwd: "/",
   currentUser: "guest",
@@ -58,22 +54,6 @@ export const state = {
 };
 
 export const VALID_USERS = ["guest", "bbs", "admin"];
-
-// AUTO-TEST FOR SYSTEM CAPABILITIES
-export function checkCompatibility() {
-  const hasCSSFilters = CSS.supports('filter', 'blur(1px)');
-  const isLargeScreen = window.innerWidth > 600;
-  const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
-
-  // If mobile or no CSS filter support, default to HUB mode
-  if (!hasCSSFilters || !isLargeScreen || isTouchDevice) {
-    state.systemMode = "HUB";
-    return false;
-  }
-
-  state.systemMode = "TERMINAL";
-  return true;
-}
 
 // Helper function to determine if we're on an internal page (like /posts/)
 function getIsInternal() {
