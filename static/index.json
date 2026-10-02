@@ -133,7 +133,8 @@
   "systemInfo": {
     "uptime": "42 days, 13:07",
     "loadAverage": "0.42, 0.38, 0.45",
-    "motdSuggestion": "Type 'help' to see available commands. Use Ctrl+D or 'logout' to exit.",
-    "nodeName": "tecnoterio node 1"
+    "motdSuggestion": "Type 'help' to see every command.",
+    "nodeName": "tecnoterio node 1",
+    "bio": "Tecnoter.io was founded in 2020 to redefine digital infrastructure through minimalist engineering, retro-functional design, and decentralized technologies. We build high-performance systems that honor the past while pioneering the future of Web3 and low-tech solutions."
   }
 }

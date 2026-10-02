@@ -6,12 +6,9 @@ pub fn format_date(date_str: &str) -> String {
     if parts.len() < 3 {
         return date_str.to_string();
     }
-    let month = match parts[1] {
-        "01" => "Jan", "02" => "Feb", "03" => "Mar", "04" => "Apr",
-        "05" => "May", "06" => "Jun", "07" => "Jul", "08" => "Aug",
-        "09" => "Sep", "10" => "Oct", "11" => "Nov", "12" => "Dec",
-        _ => parts[1],
-    };
+    // The month comes from the clock's table, not a second copy of it.
+    let month = crate::clock::month_abbr(parts[1].parse::<usize>().unwrap_or(0));
+    let month = if month.is_empty() { parts[1] } else { month };
     format!("{} {} {}", month, parts[2], parts[0])
 }
 

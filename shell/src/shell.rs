@@ -51,6 +51,13 @@ impl ProcessResult {
         result
     }
 
+    /// A command that ran and has nothing to say. `rm` on success is the case:
+    /// a real rm prints nothing, and printing an empty line instead leaves a
+    /// blank row on the screen.
+    pub fn quiet(next_state: SystemState) -> Self {
+        Self { lines: vec![], next_state, handled: true, status: Some(status::OK) }
+    }
+
     /// Not a command, but with something to say: the previous status stands.
     pub fn carrying(text: String, next_state: SystemState) -> Self {
         Self {
@@ -564,10 +571,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                 // Real rm is silent on success, and `-f` silences a file that
                 // was not there. This printed a line for every removal, so
                 // deleting five files scrolled five confirmations away.
-                if missing.is_empty() {
-                    return ProcessResult::simple(String::new(), state);
-                }
-                return ProcessResult::simple(String::new(), state);
+                return ProcessResult::quiet(state);
             }
 
             let mut message = missing

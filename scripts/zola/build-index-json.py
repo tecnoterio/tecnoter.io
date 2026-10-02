@@ -300,6 +300,9 @@ def main() -> int:
             "loadAverage": system_info.get("load_average", "0.00"),
             "motdSuggestion": system_info.get("motd_suggestion", "help"),
             "nodeName": system_info.get("node_name", "node"),
+            # The company biography, which was written into data/site_content.toml
+            # and never read by anything. `motd` claimed to use it.
+            "bio": load_toml(DATA / "site_content.toml").get("bio", {}).get("content", ""),
         }
 
     payload = {

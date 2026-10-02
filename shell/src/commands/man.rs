@@ -18,9 +18,11 @@ pub fn handle(args: Vec<&str>) -> String {
 
     match registry::find(topic) {
         Some(command) => {
+            // The same wording `help` uses, so the two do not describe an
+            // alias differently.
             let names: Vec<&str> = command.names().collect();
             let header = if names.len() > 1 {
-                format!("{} ({})", command.name, names[1..].join(", "))
+                format!("{} (also: {})", command.name, names[1..].join(", "))
             } else {
                 command.name.to_string()
             };

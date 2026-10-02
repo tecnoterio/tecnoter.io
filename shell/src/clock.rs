@@ -55,10 +55,16 @@ pub fn date_string_from_epoch(secs: i64) -> String {
 #[cfg(not(target_arch = "wasm32"))]
 const WEEKDAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
 
-#[cfg(not(target_arch = "wasm32"))]
-const MONTHS: [&str; 12] = [
+/// The abbreviated month names, shared with `ls` rather than duplicated: two
+/// copies is two places to forget a month.
+pub const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
+
+/// The month for a 1-based month number.
+pub fn month_abbr(number: usize) -> &'static str {
+    MONTHS.get(number.wrapping_sub(1)).copied().unwrap_or("")
+}
 
 /// Format seconds since the Unix epoch the way `Date.toString` does.
 ///

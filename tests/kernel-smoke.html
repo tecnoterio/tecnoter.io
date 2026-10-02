@@ -171,7 +171,11 @@ try {
   check('the file was written to storage', localStorage.getItem('tecnoter_file_smoke.txt'), 'beta\n');
   check('the file appears in the root listing', text(run('ls /')).includes('smoke.txt'), true);
   check('cat reads it back', text(run('cat smoke.txt')).includes('beta'), true);
-  check('rm removes it', text(run('rm smoke.txt')).includes('removed'), true);
+  // rm is silent on success, the way a real rm is, so the check is that it
+  // succeeded rather than that it said something. It used to assert the word
+  // "removed", which is the confirmation that should not be there.
+  check('rm removes it', run('rm smoke.txt').lines.length === 0, true,
+        JSON.stringify(text(run('rm smoke.txt'))));
   check('and it is gone from the listing', text(run('ls /')).includes('smoke.txt'), false);
   check('a filename that escapes the namespace is refused', text(run('edit ../../etc/passwd')).startsWith('edit:'), true);
 } catch (e) {
