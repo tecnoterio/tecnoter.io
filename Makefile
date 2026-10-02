@@ -12,8 +12,9 @@ help:
 	@echo "  make shell          The same kernel, on your terminal (builds first)"
 	@echo "  make spike          Serve the WebGL prototype; Ctrl-C to stop"
 	@echo "  make font           Rebuild the terminal web font (subset of a Nerd Font)"
-	@echo "  make test           Rust unit tests + the kernel smoke test in a headless browser"
-	@echo "  make test-kernel    Just the kernel smoke test (needs chromium)"
+	@echo "  make test           Rust unit tests, browser kernel tests, display tests"
+	@echo "  make test-browser   Kernel tests inside a real browser (Rust)"
+	@echo "  make test-display  Display tests in a real browser (no dependencies)"
 	@echo "  make clean          Remove build artifacts"
 
 # Production build. WASM goes to static/ first so the Zola build copies it into
@@ -81,21 +82,37 @@ spike: build
 shell: build
 	@cd shell && cargo run --release --bin tt
 
-test: test-rust test-kernel
+test: test-rust test-browser test-display
 
 test-rust:
 	cd shell && cargo test
 
-# The kernel is WebAssembly, so the only honest way to test it end to end is in
-# a browser. A missing browser skips; a failing test does not.
-test-kernel:
-	@python3 tests/run-kernel-smoke.py; \
-	 status=$$?; \
-	 if [ $$status -eq 127 ]; then \
-	   echo "skipped: kernel smoke test needs chromium (see --chromium)"; \
-	 elif [ $$status -ne 0 ]; then \
-	   echo "kernel smoke test FAILED"; exit $$status; \
-	 fi
+# The kernel's browser half, in Rust. This is where "the state survived the
+# round trip through JavaScript" is actually checked, so it runs the module in
+# the browser it was written for rather than approximating it.
+#
+# Skipped, not failed, when there is no browser: a machine without one is not a
+# machine with a broken shell. `wasm-pack test` does not distinguish the two, so
+# the check is here.
+CHROMEDRIVER ?= $(shell command -v chromedriver 2>/dev/null)
+test-browser:
+	@if command -v chromedriver >/dev/null 2>&1 || [ -n "$(CHROMEDRIVER)" ]; then \
+	  cd shell && CHROMEDRIVER=$${CHROMEDRIVER:-$(CHROMEDRIVER)} wasm-pack test --headless --chrome; \
+	else \
+	  echo "skipped: the browser tests need chromedriver"; \
+	  echo "  install it, or set CHROMEDRIVER=/path/to/chromedriver"; \
+	fi
+
+# The display half, which no Rust test can reach: the page's own text, the
+# browser's storage, the font, and the keys. Node's built-in runner over the
+# DevTools protocol, so there is nothing to install.
+CHROME ?= $(shell command -v chromium chromium-browser google-chrome google-chrome-stable 2>/dev/null | head -1)
+test-display:
+	@if [ -n "$(CHROME)" ]; then \
+	  CHROME=$(CHROME) node --test tests/display.test.mjs; \
+	else \
+	  echo "skipped: the display tests need a browser (set CHROME=/path/to/chrome)"; \
+	fi
 
 clean:
 	rm -rf public

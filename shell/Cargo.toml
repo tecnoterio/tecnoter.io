@@ -32,5 +32,21 @@ features = [
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+# Tests that need a real browser, written in Rust rather than driven from a
+# script. `wasm-pack test --headless --chrome` runs them.
+[features]
+# The `tt` binary is native-only: it points the storage and network seams at
+# directories on the machine, which have no meaning in a browser.
+cli = []
+
+[[bin]]
+name = "tt"
+path = "src/bin/tt.rs"
+required-features = ["cli"]
+
+[dev-dependencies]
+wasm-bindgen-test = "0.3"
+js-sys = "0.3"
+
 [profile.release]
 opt-level = "s"

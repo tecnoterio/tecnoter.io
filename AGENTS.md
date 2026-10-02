@@ -239,34 +239,44 @@ signature.
 
 ## Testing
 
-`make test` is two halves:
+Three layers, because they can only be run in three different places.
 
-- `cargo test` — the pure logic: the filesystem, completion, escaping, the
-  argument check, exit statuses, the cell grid, the clock. 191 tests, none of
-  which need a browser.
-- `tests/kernel-smoke.html` driven by `tests/run-kernel-smoke.py` — the same
-  kernel loaded in headless chromium, with no terminal UI attached, so it can
-  check anything that needs a real `window`. The kernel is stateless: it takes
-  state in and returns it out, and the test page feeds the result back the way
-  `syncState` does, so stateful commands (matrix counting down, history walking)
-  can be tested.
+| | Language | Where | How |
+|---|---|---|---|
+| Unit tests | Rust `#[test]` | anywhere | `make test-rust` |
+| Kernel tests in a browser | Rust `#[wasm_bindgen_test]` | real chrome | `make test-browser` |
+| Display tests | JavaScript | real chrome | `make test-display` |
 
-Exit codes are load-bearing: 0 pass, 1 a genuine failure, 127 no browser found.
-`make test-kernel` skips only on 127, so a missing chromium never hides a broken
-kernel.
+`make test` runs all three.
 
-## Commit messages
+**The unit tests** cover the pure logic: the filesystem, completion, escaping,
+the argument check, exit statuses, the cell grid, the clock, the editor. They
+need nothing running.
 
-Conventional prefix, lowercase, outcome in the subject line, wrapped body.
-**No attribution trailers** — no `Co-Authored-By`, no `Generated with`, no
-`Assisted-by`. Plain messages, with nothing appended.
+**The kernel tests** exist because of one thing `cargo test` cannot reach: every
+call goes out to JavaScript and comes back, so a field that is not serialised is
+silently lost on the way. `wasm-bindgen-test` runs them in the browser the module
+was written for. The state fixture is built in Rust, so a field added to the
+state and forgotten there fails rather than defaulting quietly.
 
-## Layout
+**The display tests** cover what has a DOM: the page's own text, the browser's
+storage, the font, the keys, the width. They run on Node's built-in test runner
+over the DevTools protocol, so there is nothing to install — no npm, no browser
+download. These are the ones that caught the bugs that mattered: the prompt
+printing its own HTML into the scrollback, and output containing `<` being
+swallowed.
 
-The index, the hub, and the standalone `/terminal/` page use separate templates.
-`partials/hub_frame.html` and `partials/terminal_frame.html` are shared, and
-`terminal_frame.html` includes `hub_frame.html` - so hub chrome appears on every
-page. Mode switching happens in `static/js/system.js` via `state.systemMode`.
+A missing browser **skips** rather than fails, on both browser halves. That is a
+judgement call, and a contentious one: a skip is invisible unless someone looks.
+The display tests are therefore also in CI, where a browser is always present.
+
+### Running the browser halves locally
+
+`make test-browser` needs `chromedriver`; `make test-display` needs `chromium` or
+`google-chrome`. Both can be pointed elsewhere with `CHROMEDRIVER=` and `CHROME=`.
+
+The display suite takes a couple of minutes: each check boots the terminal from
+scratch, which is slow but means no check can depend on another's leftovers.
 
 ## History
 

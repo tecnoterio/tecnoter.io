@@ -157,11 +157,17 @@ pub use cli::{list, read, remove, set_dir, write};
 /// the root includes the visitor's own files, so a note left behind by a manual
 /// run made a listing test fail for a reason that had nothing to do with the
 /// code. Set once per test binary, because the directory is a `OnceLock`.
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
 pub fn use_empty_store() {
-    let path = std::env::temp_dir().join("tecnoter-tests-empty-store");
-    let _ = std::fs::remove_dir_all(&path);
-    cli::set_dir(path);
+    // Only the command-line build has a directory to point somewhere. Under
+    // wasm the store is the browser's, which a test cannot clear and does not
+    // need to: nothing writes to it unless a test asks it to.
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let path = std::env::temp_dir().join("tecnoter-tests-empty-store");
+        let _ = std::fs::remove_dir_all(&path);
+        cli::set_dir(path);
+    }
 }
 
 #[cfg(test)]

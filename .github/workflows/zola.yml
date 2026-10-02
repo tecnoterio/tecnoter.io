@@ -28,6 +28,30 @@ defaults:
     shell: bash
 
 jobs:
+  # The tests run in the browser, so the job has to have one. `make build` alone
+  # would not have caught any of the display bugs, and for a long time nothing
+  # here ran the tests at all — the workflow built the site and published it.
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: jetli/wasm-pack-action@v0.4.0
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: zola
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run the tests
+        run: make test
+
   build:
     runs-on: ubuntu-latest
     steps:

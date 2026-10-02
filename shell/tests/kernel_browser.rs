@@ -1,0 +1,241 @@
+// These exercise the WebAssembly exports, which only exist for that target.
+// `cargo test` on the host still compiles this file, so it is emptied there
+// rather than failing to build.
+#![cfg(target_arch = "wasm32")]
+
+//! Kernel tests that need a real browser.
+//!
+//! Most of the kernel is pure and covered by `#[test]`, which needs nothing
+//! running. These are the parts that only exist in a browser: every call goes
+//! out to JavaScript and comes back, so anything not serialised is lost, and
+//! that round trip is the browser's real contract with the shell.
+//!
+//! Run with `make test-browser`. They used to be driven from a script that
+//! started a browser and scraped the results out of a page; writing them here
+//! means they sit next to the code they cover and run with `cargo`.
+
+use serde_wasm_bindgen::{from_value, to_value};
+use tecnoter_shell::state::{Fortune, Page, Post, SystemState};
+use tecnoter_shell::WasmResponse;
+use wasm_bindgen_test::*;
+
+wasm_bindgen_test_configure!(run_in_browser);
+
+/// One shell session, so a later command can see what an earlier one left —
+/// the only way to test that a status, or the working directory, persists.
+struct Shell {
+    state: SystemState,
+}
+
+impl Shell {
+    fn new() -> Self {
+        Shell { state: fixture() }
+    }
+
+    /// Feed a line through the real export, exactly as the browser does.
+    fn run(&mut self, line: &str) -> (Vec<String>, u8) {
+        let js = to_value(&self.state).expect("the state serialises");
+        let response = tecnoter_shell::process_input(js, line);
+        let parsed: WasmResponse = from_value(response).expect("the response deserialises");
+        self.state = parsed.state.clone();
+        let text = parsed.lines.iter().map(|l| l.text.clone()).collect();
+        (text, self.state.last_exit)
+    }
+
+    fn out(&mut self, line: &str) -> String {
+        self.run(line).0.join("\n")
+    }
+
+    fn status(&mut self, line: &str) -> u8 {
+        self.run(line).1
+    }
+}
+
+/// The same shape the browser sends, built here rather than in a page, so a
+/// field added to the state and forgotten here shows up as a failing test
+/// rather than as a default nobody noticed.
+fn fixture() -> SystemState {
+    let mut state = SystemState::default();
+    state.login_state = "PROMPT".to_string();
+    state.is_authenticated = true;
+    state.current_user = "guest".to_string();
+    state.version = "test".to_string();
+    state.system_info.node_name = "tecnoterio test".to_string();
+    state.system_info.uptime = "1 day".to_string();
+    state.system_info.load_average = "0.10".to_string();
+
+    let mut post = Post::default();
+    post.slug = "node-architecture".to_string();
+    post.title = "Node 1 Architecture Overview".to_string();
+    post.url = "/posts/node-architecture/".to_string();
+    post.date = "2026-01-03".to_string();
+    post.tags = vec!["rust".to_string()];
+    post.categories = vec!["notes".to_string()];
+    state.posts.push(post);
+
+    let mut page = Page::default();
+    page.slug = "bio".to_string();
+    page.title = "Our Story".to_string();
+    page.url = "/pages/bio/".to_string();
+    page.tags = vec!["meta".to_string()];
+    page.categories = vec!["about".to_string()];
+    state.pages.push(page);
+
+    state.fortunes = vec![Fortune { text: "a test fortune".to_string() }];
+    state
+}
+
+#[wasm_bindgen_test]
+fn a_command_runs_through_the_export() {
+    let mut shell = Shell::new();
+    assert_eq!(shell.out("pwd"), "/");
+    assert_eq!(shell.status("pwd"), 0);
+}
+
+#[wasm_bindgen_test]
+fn state_survives_the_round_trip() {
+    // Every call goes out to JavaScript and back, so a field that is not
+    // serialised is silently lost here. The working directory and the history
+    // are the ones that would be missed.
+    let mut shell = Shell::new();
+    shell.run("cd /posts");
+    assert_eq!(shell.out("pwd"), "/posts");
+    assert_eq!(shell.state.cwd, "/posts");
+
+    // History is the display's to record: it pushes what the visitor typed with
+    // `_history_push` when Enter is pressed, and the kernel stores it. Running a
+    // command through the export does not by itself add to the history, which is
+    // why this calls the same route the display does rather than pretending the
+    // kernel owns it.
+    shell.run("_history_push echo remembered");
+    assert!(
+        shell.state.history.iter().any(|h| h == "echo remembered"),
+        "{:?}",
+        shell.state.history
+    );
+    // And the cursor walks it, in the browser as on a terminal.
+    assert_eq!(shell.out("_history_prev"), "echo remembered");
+}
+
+#[wasm_bindgen_test]
+fn an_unknown_command_reports_and_uses_127() {
+    let mut shell = Shell::new();
+    let text = shell.out("lss");
+    assert!(text.contains("command not found"), "{}", text);
+    assert!(text.contains("Did you mean 'ls'?"), "{}", text);
+    assert_eq!(shell.status("lss"), 127);
+}
+
+#[wasm_bindgen_test]
+fn a_successful_command_clears_a_previous_failure() {
+    // With "no status" meaning "keep the previous one", a failure stuck for
+    // ever and `echo $?` reported 127 after a perfectly good `whoami`.
+    let mut shell = Shell::new();
+    assert_eq!(shell.status("lss"), 127);
+    assert_eq!(shell.status("whoami"), 0);
+}
+
+#[wasm_bindgen_test]
+fn a_keystroke_that_is_not_a_command_leaves_the_status_alone() {
+    // Recalling history runs a command to answer a question. If that set a
+    // status, the last real command would be forgotten before it was read.
+    let mut shell = Shell::new();
+    assert_eq!(shell.status("lss"), 127);
+    assert_eq!(shell.status("_history_push ls"), 127);
+    assert_eq!(shell.status("_history_prev"), 127);
+}
+
+#[wasm_bindgen_test]
+fn the_exit_status_is_readable_as_dollar_question() {
+    let mut shell = Shell::new();
+    shell.run("lss");
+    assert_eq!(shell.out("echo $?"), "127");
+}
+
+#[wasm_bindgen_test]
+fn a_directory_lists_the_same_way_it_does_on_a_terminal() {
+    let mut shell = Shell::new();
+    assert_eq!(shell.out("ls /"), "categories  pages  posts  tags");
+    assert_eq!(shell.out("ls /posts"), "node-architecture");
+}
+
+#[wasm_bindgen_test]
+fn a_file_that_is_not_there_is_an_error() {
+    let mut shell = Shell::new();
+    assert!(shell.out("cat /nope").contains("No such file or directory"));
+    assert_eq!(shell.status("cat /nope"), 1);
+}
+
+#[wasm_bindgen_test]
+fn an_option_a_command_does_not_have_is_refused() {
+    let mut shell = Shell::new();
+    assert!(shell.out("ls -a").contains("unrecognized option '-a'"));
+    assert_eq!(shell.status("ls -a"), 64);
+}
+
+#[wasm_bindgen_test]
+fn too_many_operands_are_refused() {
+    let mut shell = Shell::new();
+    assert!(shell.out("whoami extra").contains("too many arguments"));
+    assert_eq!(shell.status("whoami extra"), 64);
+}
+
+#[wasm_bindgen_test]
+fn completion_comes_back_as_the_javascript_value_the_display_receives() {
+    let shell = Shell::new();
+    let state = to_value(&shell.state).unwrap();
+    let json = js_sys::JSON::stringify(&tecnoter_shell::complete(state, "whoa", 0))
+        .map(String::from)
+        .unwrap_or_default();
+    assert!(json.contains("\"action\":\"insert\""), "{}", json);
+    assert!(json.contains("whoami"), "{}", json);
+}
+
+#[wasm_bindgen_test]
+fn the_inline_suggestion_is_answered_by_the_kernel() {
+    let shell = Shell::new();
+    let state = to_value(&shell.state).unwrap();
+    assert_eq!(tecnoter_shell::suggest(state, "whoa"), "mi");
+}
+
+#[wasm_bindgen_test]
+fn the_charset_is_reachable_as_an_export() {
+    // The renderer and the font build both take their glyph list from here, so
+    // this has to be answerable without a page.
+    let charset = tecnoter_shell::terminal_charset();
+    assert!(charset.len() > 90, "only {} glyphs", charset.len());
+    assert!(charset.contains(&" ".to_string()));
+    assert!(charset.contains(&"═".to_string()));
+}
+
+#[wasm_bindgen_test]
+fn emoji_are_substituted_rather_than_looked_up() {
+    // A canvas has no access to the browser's emoji font, so these two become
+    // icons. The stand-in has to be in the charset, and the original must not
+    // be, or it would be drawn as the missing-glyph box instead.
+    let substitutions = tecnoter_shell::glyph_substitutions();
+    assert_eq!(substitutions.len(), 2, "{:?}", substitutions);
+
+    let charset = tecnoter_shell::terminal_charset();
+    for pair in &substitutions {
+        let (from, to) = pair.split_once('\t').expect("a from/to pair");
+        assert!(!charset.contains(&from.to_string()), "{} should not be in the charset", from);
+        assert!(charset.contains(&to.to_string()), "{} should be in the charset", to);
+    }
+}
+
+#[wasm_bindgen_test]
+fn the_cell_grid_is_driven_through_its_exports() {
+    tecnoter_shell::screen_new(40, 10);
+    assert_eq!(tecnoter_shell::screen_size(), vec![40, 10]);
+
+    tecnoter_shell::screen_resize(20, 5);
+    assert_eq!(tecnoter_shell::screen_size(), vec![20, 5]);
+
+    tecnoter_shell::screen_write("the quick brown fox jumps over the lazy dog");
+    let text = tecnoter_shell::screen_text();
+    assert!(text.contains("the quick"), "{}", text);
+    // Narrowing from forty columns to twenty has to re-wrap, which is the
+    // adaptive half and the reason the grid exists in the shell at all.
+    assert!(text.contains('\n'), "should have re-wrapped: {:?}", text);
+}
