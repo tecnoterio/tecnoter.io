@@ -78,7 +78,10 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> (Vec<WasmLine>, String) {
                 crate::ui::emit(&out.text, &out.line_type);
             }
         },
-        |reason| crate::ui::emit(&format!("bat: {}", reason), "bbs-footer"),
+        |reason| {
+            crate::shell::defer_status(crate::shell::status::ERROR);
+            crate::ui::emit(&format!("bat: {}", reason), "bbs-footer");
+        },
     );
 
     (vec![], message)

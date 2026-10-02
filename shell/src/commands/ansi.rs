@@ -127,6 +127,7 @@ pub fn handle(state: &SystemState, _args: Vec<&str>) -> String {
             if debug_mode {
                 ui::debug(&format!("ansi: {}", reason));
             }
+            crate::shell::defer_status(crate::shell::status::ERROR);
             ui::emit(&format!("Error fetching ANSI art: {}", reason), "bbs-footer");
         },
     );

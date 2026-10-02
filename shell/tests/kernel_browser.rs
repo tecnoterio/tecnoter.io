@@ -17,6 +17,9 @@
 use serde_wasm_bindgen::{from_value, to_value};
 use tecnoter_shell::state::{Fortune, Page, Post, SystemState};
 use tecnoter_shell::WasmResponse;
+use js_sys::Promise;
+use web_sys::window;
+use wasm_bindgen_futures::JsFuture;
 use wasm_bindgen_test::*;
 
 wasm_bindgen_test_configure!(run_in_browser);
@@ -260,4 +263,67 @@ fn the_cell_grid_is_driven_through_its_exports() {
     // Narrowing from forty columns to twenty has to re-wrap, which is the
     // adaptive half and the reason the grid exists in the shell at all.
     assert!(text.contains('\n'), "should have re-wrapped: {:?}", text);
+}
+
+/// A command that finishes after it was dispatched still has to report.
+///
+/// `cat`, `bat`, `curl` and `ansi` return before their fetch resolves, so at the
+/// moment they run there is nothing to report. The outcome is recorded and
+/// carried by the next command — which is what makes `curl <bad>; echo $?` show
+/// the failure instead of a success that never happened.
+#[wasm_bindgen_test]
+async fn a_failure_that_arrives_late_is_still_reported() {
+    let mut shell = Shell::new();
+    assert_eq!(shell.status("ping"), 0, "ping should succeed");
+
+    // A page that exists in the state but whose source cannot be fetched: the
+    // dispatch succeeds, and it is the fetch that fails.
+    // A port nothing is listening on, so the fetch genuinely fails. A path the
+    // test runner does not have comes back as a 200 with an HTML page, which
+    // takes the success branch and reports nothing.
+    let mut page = Page::default();
+    page.slug = "gone".to_string();
+    page.title = "Gone".to_string();
+    page.url = "http://127.0.0.1:1".to_string();
+    shell.state.pages.push(page);
+
+    assert_eq!(shell.status("cat gone"), 0, "the dispatch itself cannot know");
+
+    // The fetch resolves on a later turn of the event loop, so this has to
+    // yield rather than ask again in a tight loop.
+    for _ in 0..50 {
+        sleep(20).await;
+        let status = shell.status("echo tick");
+        if status != 0 {
+            assert_eq!(status, 1, "a failed fetch should report 1, got {}", status);
+            // And it is reported once: the command after it is clean again.
+            assert_eq!(shell.status("echo tick"), 0, "the failure stuck");
+            return;
+        }
+    }
+    panic!("the deferred status never arrived");
+}
+
+/// Yield to the browser's event loop, so a pending fetch can resolve.
+async fn sleep(ms: i32) {
+    let promise = Promise::new(&mut |resolve, _reject| {
+        // `window()` is an Option: there is no window outside a browser, which
+        // is the whole reason this test only runs in one.
+        if let Some(window) = window() {
+            let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, ms);
+        }
+    });
+    let _ = JsFuture::from(promise).await;
+}
+
+/// The deferred-status mechanism on its own, before anything depends on a fetch.
+#[wasm_bindgen_test]
+fn a_deferred_status_is_carried_by_the_next_command() {
+    let mut shell = Shell::new();
+    assert_eq!(shell.status("ping"), 0);
+
+    tecnoter_shell::shell::defer_status(tecnoter_shell::shell::status::ERROR);
+    assert_eq!(shell.status("echo tick"), 1, "the deferred status was not carried");
+    // Taken, not read: the command after it is clean.
+    assert_eq!(shell.status("echo tick"), 0, "the deferred status stuck");
 }

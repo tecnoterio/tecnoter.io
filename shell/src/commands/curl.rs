@@ -28,6 +28,9 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> String {
             if debug_mode {
                 ui::debug(&format!("curl: {}", reason));
             }
+            // The fetch outlived the command, so its failure is recorded here
+            // and reported by the next one.
+            crate::shell::defer_status(crate::shell::status::ERROR);
             ui::say(&format!("curl: {}", reason));
         },
     );

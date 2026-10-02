@@ -63,9 +63,11 @@ this line is appended
 | `:q` | close without saving |
 | `\:` | a line to store that starts with a colon |
 
-Files are validated before they are written: a filename may not contain a path
-separator, start with a dot, or be longer than 64 characters. `edit
-../../etc/passwd` gets a message rather than a file.
+Files are validated before they are written. A filename may not contain a path
+separator of either kind, start with a dot, contain a control character, or be
+longer than 64 **characters** — characters, not bytes, so a name in a script that
+takes three bytes each is not refused for being long. `edit ../../etc/passwd`
+gets a message rather than a file.
 
 The buffer lives in `SystemState` because the kernel is stateless — state in,
 state out — and an edit spans many calls. File *bodies* are not in state: it is

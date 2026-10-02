@@ -82,6 +82,10 @@ fn one(state: &SystemState, input_path: &str) -> Option<String> {
                 if debug_mode {
                     crate::ui::debug(&format!("cat: JSON parse error: {}", e));
                 }
+                // The body arrived but is not what was asked for. That is a
+                // failure, and it used to report success: the raw text was
+                // printed, so it looked like a page that had loaded.
+                crate::shell::defer_status(crate::shell::status::BAD_DATA);
                 // The raw body, which is what a page with no front-matter title
                 // would have given us anyway.
                 crate::ui::say(&body);
@@ -91,6 +95,7 @@ fn one(state: &SystemState, input_path: &str) -> Option<String> {
             if debug_mode {
                 crate::ui::debug(&format!("cat: {}", reason));
             }
+            crate::shell::defer_status(crate::shell::status::ERROR);
             crate::ui::say(&format!("cat: {}", reason));
         },
     );

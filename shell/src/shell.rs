@@ -18,6 +18,47 @@ pub struct ProcessResult {
     pub status: Option<u8>,
 }
 
+/// The outcome of a command that could not be known when it was dispatched.
+///
+/// `cat`, `bat`, `curl` and `ansi` return before their fetch resolves, so at the
+/// moment they run there is no failure to report. The callback records the
+/// outcome here and the next command picks it up, which is close enough to a
+/// real shell to be useful: the fetch resolves in milliseconds, long before the
+/// next line is typed, so `curl <bad>; echo $?` shows the failure rather than a
+/// success that did not happen.
+///
+/// The alternative is a status that is always zero for the four commands that
+/// are most likely to fail, which is what this replaces.
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    static DEFERRED: std::cell::Cell<Option<u8>> = const { std::cell::Cell::new(None) };
+}
+
+/// Record the outcome of a command whose result arrived after it was dispatched.
+#[cfg(target_arch = "wasm32")]
+pub fn defer_status(code: u8) {
+    DEFERRED.with(|slot| slot.set(Some(code)));
+}
+
+/// Take the recorded outcome, if there is one. Taken rather than read, so it is
+/// reported once.
+#[cfg(target_arch = "wasm32")]
+fn take_deferred() -> Option<u8> {
+    DEFERRED.with(|slot| slot.replace(None))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn take_deferred() -> Option<u8> {
+    // The command line reads from a local file in a thread and waits for it, so
+    // nothing is ever deferred there.
+    None
+}
+
+/// On the command line a command's outcome is always known by the time it
+/// returns, so there is nothing to record.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn defer_status(_code: u8) {}
+
 /// POSIX exit statuses, named so the call sites read as prose.
 pub mod status {
     /// A command ran and did what it was asked.
@@ -27,6 +68,9 @@ pub mod status {
     pub const ERROR: u8 = 1;
     /// Used wrongly: an unknown option, too many operands.
     pub const MISUSE: u8 = 64;
+    /// The data was not what the command expected: a page whose body is not the
+    /// JSON it claims to be.
+    pub const BAD_DATA: u8 = 65;
     /// The name could not be used: a filename with a path separator, a failed
     /// write.
     pub const CANNOT_CREATE: u8 = 73;
@@ -83,6 +127,14 @@ pub fn process_input(state: SystemState, input: &str) -> ProcessResult {
     // path was not a command, and the last real command's status stands.
     let status = result.status.unwrap_or(result.next_state.last_exit);
     result.next_state.last_exit = status;
+
+    // A command that finished after it was dispatched reports its outcome
+    // here, and the next command carries it. This is read after the stamp
+    // above, so a fetch that resolves now is attributed to the command that
+    // runs next rather than to the one still in flight when it arrived.
+    if let Some(deferred) = take_deferred() {
+        result.next_state.last_exit = deferred;
+    }
     result
 }
 
