@@ -102,6 +102,15 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
 
     let cmd = cmd_parts[0].to_lowercase();
 
+    // Checked before anything runs, so a mistyped option is reported rather
+    // than ignored. Internal commands and the menu keystrokes are exempt: they
+    // are not a command line.
+    if !cmd.starts_with('_') && !state.login_state.starts_with("BBS") {
+        if let Some(problem) = crate::registry::check_args(&cmd, &cmd_parts[1..]) {
+            return ProcessResult::simple(problem, state);
+        }
+    }
+
     // Internal commands
     if cmd.starts_with('_') {
         match cmd.as_str() {
