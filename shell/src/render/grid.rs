@@ -80,11 +80,25 @@ pub struct Screen {
     pub cols: usize,
     pub rows: usize,
     pub cursor: Cursor,
+    /// The visible screen, `rows` tall. Output scrolls out of the bottom of it.
     buffer: Vec<Row>,
+    /// Everything that has scrolled off the top, oldest first.
+    ///
+    /// A terminal is not only a screen, it is a screen plus the history behind
+    /// it. The DOM display is a scrolling document, so every line ever printed
+    /// is still there to scroll back to; a cell grid that keeps only `rows` lines
+    /// throws that away, which for a terminal whose job is reading posts is the
+    /// difference between a reader and a display.
+    history: Vec<Row>,
     /// True once the buffer has scrolled past its top, so the mirror knows
     /// whether the top row is real output.
     pub scrolled: bool,
 }
+
+/// How much history to keep. A line is a `char` per column plus its text, so
+/// this is the real memory cost: at 200 columns a hundred thousand lines is
+/// tens of megabytes, and a visitor scrolling a site is not reading that far.
+pub const MAX_HISTORY: usize = 5_000;
 
 impl Screen {
     pub fn new(cols: usize, rows: usize) -> Self {
@@ -95,6 +109,7 @@ impl Screen {
             rows,
             cursor: Cursor { col: 0, row: 0 },
             buffer: (0..rows).map(|_| Row { cells: vec![Cell::default(); cols] }).collect(),
+            history: Vec::new(),
             scrolled: false,
         }
     }
@@ -181,7 +196,12 @@ impl Screen {
         if self.cursor.row + 1 < self.rows {
             self.cursor.row += 1;
         } else {
-            self.buffer.remove(0);
+            // The row leaving the top is history, not rubbish.
+            let departed = self.buffer.remove(0);
+            self.history.push(departed);
+            if self.history.len() > MAX_HISTORY {
+                self.history.remove(0);
+            }
             self.buffer.push(Row { cells: vec![Cell::default(); self.cols] });
             self.scrolled = true;
         }
@@ -215,6 +235,62 @@ impl Screen {
 
     pub fn row(&self, index: usize) -> Option<&Row> {
         self.buffer.get(index)
+    }
+
+    /// How many lines have scrolled off the top.
+    pub fn history_len(&self) -> usize {
+        self.history.len()
+    }
+
+    /// The whole transcript: everything scrolled off the top, then the screen.
+    ///
+    /// This is what a reader scrolls back through, and what the text layer
+    /// carries so the page still has real text to select and find.
+    pub fn transcript(&self) -> Vec<String> {
+        let mut out: Vec<String> = self
+            .history
+            .iter()
+            .chain(self.buffer.iter())
+            .map(|row| row.text())
+            .collect();
+        while out.last().map_or(false, |last| last.is_empty()) {
+            out.pop();
+        }
+        out
+    }
+
+    /// What a reader sees: one screen's worth of the transcript, ending
+    /// `offset` lines before the live bottom.
+    ///
+    /// This is deliberately not the whole transcript. The transcript is what
+    /// the text layer carries so the page can be searched and selected; this is
+    /// what the canvas draws, and a canvas draws a screen.
+    ///
+    /// Scrolling back is clamped at both ends: it stops at the first line rather
+    /// than showing nothing, and it stops at the live view rather than running
+    /// off the end.
+    pub fn viewport(&self, offset: usize) -> Vec<String> {
+        let all = self.transcript();
+        if all.is_empty() {
+            return Vec::new();
+        }
+        let end = all
+            .len()
+            .saturating_sub(offset)
+            .max(self.rows.min(all.len()));
+        let start = end.saturating_sub(self.rows);
+        all[start..end].to_vec()
+    }
+
+    /// The furthest back a reader can scroll, in lines.
+    pub fn max_scrollback(&self) -> usize {
+        self.history.len()
+    }
+
+    /// Forget the history. The screen keeps running; a reader asking not to be
+    /// remembered is not a thing a terminal usually offers, but `clear` is.
+    pub fn clear_history(&mut self) {
+        self.history.clear();
     }
 
     pub fn rows(&self) -> &[Row] {
@@ -421,5 +497,113 @@ mod tests {
         let mut s = screen(10, 5);
         s.write("one\n\ntwo");
         assert_eq!(s.plain_text(), "one\n\ntwo");
+    }
+
+    // --- history ---
+
+    #[test]
+    fn a_line_that_scrolls_off_is_kept_as_history() {
+        // This is the whole point: a terminal whose job is reading posts has to
+        // remember what it printed. The DOM display is a scrolling document, so
+        // every line is still there; a grid that keeps only `rows` lines is a
+        // display, not a terminal.
+        let mut s = screen(20, 3);
+        s.write("one");
+        s.write("\n");
+        s.write("two");
+        s.write("\n");
+        s.write("three");
+        s.write("\n");
+        s.write("four");
+
+        assert_eq!(s.plain_text(), "two\nthree\nfour", "the screen");
+        assert_eq!(s.history_len(), 1);
+        assert_eq!(s.transcript(), vec!["one", "two", "three", "four"]);
+    }
+
+    #[test]
+    fn the_screen_is_the_tail_of_the_transcript() {
+        let mut s = screen(20, 2);
+        s.write("a\nb\nc\nd");
+        let transcript = s.transcript();
+        assert_eq!(&transcript[transcript.len() - 2..], &["c".to_string(), "d".to_string()]);
+    }
+
+    #[test]
+    fn a_reader_looks_back_through_a_window() {
+        let mut s = screen(20, 2);
+        s.write("a\nb\nc\nd\ne");
+        assert_eq!(s.max_scrollback(), 3);
+
+        // The live view is the bottom of the transcript.
+        assert_eq!(s.viewport(0), vec!["d", "e"]);
+
+        // Scrolling back moves the window up, a screen at a time or a line at a
+        // time, and the text a reader selects is the same text either way.
+        assert_eq!(s.viewport(1), vec!["c", "d"]);
+        assert_eq!(s.viewport(2), vec!["b", "c"]);
+        assert_eq!(s.viewport(3), vec!["a", "b"]);
+    }
+
+    #[test]
+    fn the_view_is_always_one_screen() {
+        // The canvas draws a screen, so the view is bounded by the screen
+        // height however far back it is scrolled.
+        let mut s = screen(20, 4);
+        s.write("a\nb\nc\nd\ne\nf\ng");
+        for back in 0..=s.max_scrollback() {
+            assert!(s.viewport(back).len() <= 4, "back {} showed {} lines", back, s.viewport(back).len());
+        }
+    }
+
+    #[test]
+    fn scrolling_back_past_the_start_never_shows_nothing() {
+        let mut s = screen(20, 2);
+        s.write("a\nb\nc\nd");
+        // It stops at the first line rather than leaving a blank screen.
+        assert_eq!(s.viewport(10_000), vec!["a", "b"]);
+        assert!(!s.viewport(10_000).is_empty());
+    }
+
+    #[test]
+    fn the_transcript_holds_what_the_view_cannot() {
+        // The view is a screen; the transcript is everything. Both are needed:
+        // the canvas draws the first, the page searches and selects the second.
+        let mut s = screen(20, 2);
+        s.write("a\nb\nc\nd");
+        assert_eq!(s.transcript(), vec!["a", "b", "c", "d"]);
+        assert_eq!(s.viewport(0), vec!["c", "d"]);
+        assert_eq!(s.viewport(2), vec!["a", "b"]);
+    }
+
+    #[test]
+    fn history_is_capped_so_a_long_session_cannot_grow_without_end() {
+        // A line is a char per column, so unbounded history on a 200-column
+        // terminal is tens of megabytes for a visitor who scrolled for fun.
+        let mut s = screen(20, 1);
+        for i in 0..(MAX_HISTORY + 50) {
+            s.write(&format!("line {}", i));
+            s.write("\n");
+        }
+        assert!(s.history_len() <= MAX_HISTORY, "{} lines kept", s.history_len());
+        // And what is kept is the most recent, not the oldest.
+        assert!(s.transcript().last().unwrap().contains(&format!("line {}", MAX_HISTORY + 49)));
+    }
+
+    #[test]
+    fn clearing_the_history_leaves_the_screen_alone() {
+        let mut s = screen(20, 2);
+        s.write("a\nb\nc");
+        assert_eq!(s.history_len(), 1);
+        s.clear_history();
+        assert_eq!(s.history_len(), 0);
+        assert_eq!(s.plain_text(), "b\nc", "the screen keeps running");
+    }
+
+    #[test]
+    fn a_transcript_with_nothing_in_it_is_empty() {
+        let s = screen(20, 5);
+        assert!(s.transcript().is_empty());
+        assert_eq!(s.max_scrollback(), 0);
     }
 }
