@@ -24,9 +24,7 @@ pub mod tokenize;
 pub mod storage;
 pub mod editor;
 pub mod text;
-pub mod grid;
-pub mod screen_api;
-pub mod charset;
+pub mod render;
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -100,7 +98,7 @@ pub use wasm_api::{complete, process_input, suggest};
 // presentation concern and stays out of `SystemState`, which is serialized on
 // every keystroke and far too small for a cell grid.
 #[cfg(target_arch = "wasm32")]
-pub use screen_api::{screen_cells, screen_cursor, screen_new, screen_resize, screen_size, screen_text, screen_write};
+pub use render::screen_api::{screen_cells, screen_cursor, screen_new, screen_resize, screen_size, screen_text, screen_write};
 
 /// The characters the terminal can display, so the renderer's glyph atlas and
 /// the shipped font are both built from the shell's own list rather than
@@ -108,7 +106,7 @@ pub use screen_api::{screen_cells, screen_cursor, screen_new, screen_resize, scr
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn terminal_charset() -> Vec<String> {
-    charset::terminal_charset()
+    render::charset::terminal_charset()
         .into_iter()
         .map(|c| c.to_string())
         .collect()
@@ -120,7 +118,7 @@ pub fn terminal_charset() -> Vec<String> {
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn glyph_substitutions() -> Vec<String> {
-    charset::substituted()
+    render::charset::substituted()
         .into_iter()
         .map(|(from, to)| format!("{}\t{}", from, to))
         .collect()

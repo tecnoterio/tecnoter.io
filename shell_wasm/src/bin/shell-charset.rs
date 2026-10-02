@@ -5,7 +5,7 @@
 //! the kernel's own charset is the point: a list written in the build script
 //! would drift from the list the renderer asks for, and drift there is silent.
 
-use tecnoter_shell::charset;
+use tecnoter_shell::render::charset;
 
 fn main() {
     for ch in charset::terminal_charset() {

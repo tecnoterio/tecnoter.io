@@ -10,7 +10,7 @@
 //! both consume. This is a second presentation of the same text, which is why
 //! the renderer work is a spike and not a replacement.
 
-use crate::grid::Screen;
+use crate::render::grid::Screen;
 use std::cell::RefCell;
 
 thread_local! {
@@ -115,7 +115,7 @@ pub fn screen_text() -> String {
 
 #[cfg(test)]
 mod tests {
-    use crate::grid::Screen;
+    use crate::render::grid::Screen;
 
     #[test]
     fn the_grid_is_usable_without_a_browser() {

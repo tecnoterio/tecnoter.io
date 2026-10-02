@@ -11,7 +11,8 @@ site is built by Zola.
 ```
 ├── content/            # Markdown. The single source of truth
 ├── data/               # fortunes.toml, site_content.toml
-├── shell_wasm/         # Rust -> WASM. The terminal's command processor
+├── shell_wasm/         # the shell, in Rust. Becomes WASM for the browser,
+│                      # and a native binary for the terminal
 ├── templates/          # Zola / Tera templates
 ├── static/             # js, css, fonts. WASM is built into static/js/wasm
 ├── scripts/zola/       # index.json generation + parity check
@@ -92,6 +93,34 @@ prints the body, so an inline callback prints them the wrong way round.
 **Pacing is not the kernel's job** — the browser ticks `matrix` on a timer, and
 `tt` drains the counter instead. The kernel decides *how many*; each front door
 decides *when*.
+
+## The render layer is not the kernel
+
+`shell_wasm/src/render/` holds what draws the screen: the cell grid, the glyph
+charset, and the browser-facing exports. It is separated because the dependency
+shape makes it a real seam, not by convention:
+
+| Module | Depends on |
+|---|---|
+| `render/grid.rs` | nothing in the crate |
+| `render/screen_api.rs` | `render/grid` |
+| `render/charset.rs` | `text` (the entity table) |
+
+Nothing in `render/` knows what a command does, and the shell does not know
+`render/` exists. Everything else in the crate — `state`, `fs`, `completer`,
+`registry`, `tokenize`, `editor`, `commands/` — is the kernel proper: the command
+interpreter. **"Kernel" means that, not the crate.** Using it for the whole crate
+is what hid the split.
+
+The other naming problem: the package is `tecnoter-shell`, but the directory is
+`shell_wasm/`, and most of the shell is not WebAssembly — it now runs natively as
+`tt`. Renaming the directory to `shell/` is the obvious next step, deliberately
+left undone because `make dev` watches that path and a rename would break a
+running watcher.
+
+Line types (`md-heading`, `bbs-border`, `cowsay`) are *not* in `render/`. They
+are content the commands produce, and the display consumes them, so the commands
+own them; `render/` is only about pixels.
 
 ## The JS/Rust boundary
 

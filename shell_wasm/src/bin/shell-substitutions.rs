@@ -4,7 +4,7 @@
 //! the terminal draws a stand-in instead, and it is the stand-in that the font
 //! then has to provide.
 
-use tecnoter_shell::charset;
+use tecnoter_shell::render::charset;
 
 fn main() {
     for (content, substitute) in charset::substituted() {
