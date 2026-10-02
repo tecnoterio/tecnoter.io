@@ -221,11 +221,6 @@ impl Screen {
         &self.buffer
     }
 
-    /// True when the grid is the classic 80x24, which the display and the
-    /// server-side pages both assume.
-    pub fn is_classic(&self) -> bool {
-        self.cols == 80 && self.rows == 24
-    }
 }
 
 #[cfg(test)]
@@ -399,11 +394,6 @@ mod tests {
         assert!(s.cols >= 1);
     }
 
-    #[test]
-    fn the_classic_shape_is_recognised() {
-        assert!(screen(80, 24).is_classic());
-        assert!(!screen(100, 24).is_classic());
-    }
 
     #[test]
     fn the_grid_is_always_full_width() {

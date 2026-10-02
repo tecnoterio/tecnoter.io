@@ -12,7 +12,6 @@ pub mod state;
 pub mod shell;
 pub mod commands;
 pub mod bbs;
-pub mod terminal;
 pub mod fs;
 pub mod completer;
 pub mod http;

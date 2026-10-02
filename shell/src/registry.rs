@@ -64,9 +64,10 @@ pub const COMMANDS: &[Command] = &[
     cmd("cd", "Change directory", "cd [path]",
         "cd [path]",
         "Changes the working directory. With no argument, returns to the root.", &[], &[], 1),
-    cmd("cat", "Show file content", "cat [file]",
-        "cat [file]",
-        "Reads a post or page and prints it as plain text. Accepts a bare slug, or a full path.", &[], &[], 1),
+    cmd("cat", "Show file content", "cat [file...]",
+        "cat [file...]",
+        "Reads posts, pages and stored files and prints them one after another. A bare name is looked up anywhere; a path is read within the directory it names.",
+        &[], &[], 32),
     cmd("bat", "Show a page with its Markdown formatting", "bat [file]",
         "bat [file]",
         "Like cat, but renders the page's Markdown: headings, lists, emphasis, code and quotes. `cat` flattens all of that away.", &[], &[], 1),
@@ -135,9 +136,10 @@ pub const COMMANDS: &[Command] = &[
         "edit [file]",
         "Opens a line editor on a stored file, or a scratch buffer with no name. Subsequent lines are appended; a line containing only '.' finishes and saves. ':h' lists the editor commands.",
         &[], &[], 1),
-    cmd("rm", "Delete a stored file", "rm [file]",
-        "rm [file]",
-        "Deletes a file created by the editor.", &[], &[], 1),
+    cmd("rm", "Delete stored files", "rm [-f] [file...]",
+        "rm [-f] [file...]",
+        "Deletes files created by the editor. Silent on success; with -f, a file that was not there is not an error.",
+        &[], &["f"], 32),
     cmd("clear", "Clear the screen", "clear",
         "clear", "Clears the display.", &[], &[], 0),
     cmd("exit", "Terminate the session", "exit",
@@ -305,9 +307,10 @@ mod tests {
     #[test]
     fn an_option_a_command_does_not_have_is_refused_with_saying_so() {
         // `rm -rf notes.txt` used to treat "-rf" as a filename and delete
-        // nothing, while appearing to work.
+        // nothing, while appearing to work. `-r` is not implemented, so the
+        // whole flag is refused rather than partly honoured.
         let problem = check_args("rm", &["-rf", "notes.txt"]).unwrap();
-        assert!(problem.contains("takes none"), "{}", problem);
+        assert!(problem.contains("unrecognized option '-rf'"), "{}", problem);
     }
 
     #[test]
@@ -331,7 +334,7 @@ mod tests {
 
     #[test]
     fn a_command_with_no_options_says_so() {
-        let problem = check_args("pwd", &["-x"]).unwrap();
+        let problem = check_args("whoami", &["-x"]).unwrap();
         assert!(problem.contains("this command takes none"), "{}", problem);
     }
 
@@ -346,20 +349,37 @@ mod tests {
         assert!(check_args("_history_push", &["-anything"]).is_none());
     }
 
+    /// Every option the shell claims to implement. Adding a pair here is a
+    /// promise that the command honours it, so the table cannot quietly grow
+    /// options that do nothing — which is the failure this exists to prevent.
+    const IMPLEMENTED: &[(&str, &str)] = &[("ls", "l"), ("rm", "f")];
+
     #[test]
     fn no_command_declares_an_option_it_does_not_honour() {
-        // The failure this table exists to prevent: a declared option that the
-        // implementation ignores, which turns a clear error into silent
-        // nonsense.
         for command in COMMANDS {
             for flag in command.flags {
                 assert!(
-                    matches!(*flag, "l"),
+                    IMPLEMENTED.contains(&(command.name, *flag)),
                     "{} declares -{} but nothing implements it",
                     command.name,
                     flag
                 );
             }
+        }
+    }
+
+    #[test]
+    fn an_implemented_option_is_still_declared() {
+        // The other direction: an implementation the table does not mention is
+        // unreachable, because the check would refuse the key.
+        for (name, flag) in IMPLEMENTED {
+            let command = find(name).unwrap_or_else(|| panic!("{} is not a command", name));
+            assert!(
+                command.flags.contains(flag),
+                "{} implements -{} but does not declare it",
+                name,
+                flag
+            );
         }
     }
 

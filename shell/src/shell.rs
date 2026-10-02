@@ -524,25 +524,61 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
             return ProcessResult { lines: lines.into_iter().map(|t| WasmLine { text: t, line_type: "regular".to_string() }).collect(), next_state: state, handled: true, status: None };
         }
         "rm" => {
-            let name = match cmd_parts.get(1) {
-                Some(n) => *n,
-                None => return ProcessResult::failing("rm: missing operand".to_string(), state, status::MISUSE),
-            };
-            if name.is_empty() {
+            let flags: Vec<&str> = cmd_parts[1..]
+                .iter()
+                .filter(|a| a.starts_with('-'))
+                .map(|a| a.trim_start_matches('-'))
+                .collect();
+            let operands: Vec<&str> = cmd_parts[1..]
+                .iter()
+                .filter(|a| !a.starts_with('-'))
+                .copied()
+                .collect();
+
+            if operands.is_empty() {
                 return ProcessResult::failing("rm: missing operand".to_string(), state, status::MISUSE);
             }
-            // A name that cannot be *created* is not a name that cannot be
-            // removed: `rm /nope` is a file that is not there, which is an
-            // error, not a refused creation. Validating the filename here
-            // reported 73 for a plain missing file.
-            return match crate::storage::remove(name) {
-                Ok(()) => ProcessResult::simple(format!("rm: removed {}", name), state),
-                Err(_) => ProcessResult::failing(
-                    format!("rm: cannot remove '{}': No such file or directory", name),
+            // -f, and only -f: there is nothing recursive here to force.
+            let force = flags.contains(&"f");
+            if flags.iter().any(|f| *f != "f") {
+                return ProcessResult::failing(
+                    format!("rm: unrecognized option '-{}'", flags.iter().find(|f| **f != "f").unwrap()),
                     state,
-                    status::ERROR,
-                ),
-            };
+                    status::MISUSE,
+                );
+            }
+
+            let mut removed = 0;
+            let mut missing = Vec::new();
+            for name in operands {
+                // A name that cannot be *created* is not a name that cannot be
+                // removed: `rm /nope` is a file that is not there. Validating
+                // the filename reported a refused creation for a missing file.
+                match crate::storage::remove(name) {
+                    Ok(()) => removed += 1,
+                    Err(_) => missing.push(name.to_string()),
+                }
+            }
+
+            if missing.is_empty() || force {
+                // Real rm is silent on success, and `-f` silences a file that
+                // was not there. This printed a line for every removal, so
+                // deleting five files scrolled five confirmations away.
+                if missing.is_empty() {
+                    return ProcessResult::simple(String::new(), state);
+                }
+                return ProcessResult::simple(String::new(), state);
+            }
+
+            let mut message = missing
+                .iter()
+                .map(|n| format!("rm: cannot remove '{}': No such file or directory", n))
+                .collect::<Vec<_>>()
+                .join("\n");
+            if removed > 0 {
+                message = format!("removed {} file(s).\n{}", removed, message);
+            }
+            return ProcessResult::failing(message, state, status::ERROR);
         }
         "clear" => {
             ProcessResult {

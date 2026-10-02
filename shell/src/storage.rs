@@ -9,7 +9,6 @@
 //! carries the *names* — which is all `ls` needs — and bodies are read on
 //! demand.
 
-use std::collections::BTreeMap;
 
 /// The prefix that keeps visitor files out of the way of the site's own keys
 /// (`tecnoter_mode`, `tecnoter_history`).
@@ -150,13 +149,6 @@ pub use web::{list, read, remove, write};
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use cli::{list, read, remove, set_dir, write};
-
-/// Load every stored file into a map. Used by the tests and by the front doors
-/// that want to preload rather than read on demand.
-#[allow(dead_code)]
-pub fn snapshot() -> BTreeMap<String, String> {
-    list().into_iter().filter_map(|n| read(&n).map(|b| (n, b))).collect()
-}
 
 /// Point the command-line store at a directory that does not exist, so a test
 /// sees an empty store.
