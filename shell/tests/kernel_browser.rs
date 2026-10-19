@@ -16,6 +16,7 @@
 
 use js_sys::Promise;
 use serde_wasm_bindgen::{from_value, to_value};
+use tecnoter_shell::state::LoginState;
 use tecnoter_shell::state::{Fortune, Page, Post, SystemState};
 use tecnoter_shell::WasmResponse;
 use wasm_bindgen_futures::JsFuture;
@@ -59,7 +60,7 @@ impl Shell {
 /// rather than as a default nobody noticed.
 fn fixture() -> SystemState {
     let mut state = SystemState::default();
-    state.login_state = "PROMPT".to_string();
+    state.login_state = LoginState::Prompt;
     state.is_authenticated = true;
     state.current_user = "guest".to_string();
     state.version = "test".to_string();

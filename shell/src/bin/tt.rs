@@ -18,6 +18,7 @@
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
+use tecnoter_shell::state::LoginState;
 
 use tecnoter_shell::shell;
 use tecnoter_shell::state::{Fortune, Page, Post, Social, SystemInfo, SystemState};
@@ -81,7 +82,7 @@ fn main() -> ExitCode {
     };
     // The browser starts at a prompt because the visitor logged in. On a
     // terminal there is no login, so say so rather than pretending otherwise.
-    state.login_state = "PROMPT".to_string();
+    state.login_state = LoginState::Prompt;
     state.is_authenticated = true;
     // The version is the site's, loaded from the content above. It used to be
     // overwritten with this crate's version, so `whoami`, `stats` and `mount`
@@ -125,13 +126,13 @@ fn repl(state: &mut SystemState) -> ExitCode {
         }
         // In the editor the line goes through whole; elsewhere a command does
         // not want its surrounding whitespace.
-        let input = if state.login_state == "EDITING" {
+        let input = if state.login_state == LoginState::Editing {
             line.as_str()
         } else {
             trimmed
         };
         *state = run_line(state, input);
-        if interactive && state.login_state == "PROMPT" {
+        if interactive && state.login_state == LoginState::Prompt {
             print_prompt(state);
         }
     }

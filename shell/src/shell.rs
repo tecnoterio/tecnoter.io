@@ -1,5 +1,6 @@
 use crate::bbs;
 use crate::commands;
+use crate::state::LoginState;
 use crate::state::SystemState;
 use crate::WasmLine;
 
@@ -160,9 +161,9 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
     let cmd_parts: Vec<&str> = owned.iter().map(String::as_str).collect();
 
     // If in BBS_PAUSE, any input returns to BBS_MAIN or PROMPT
-    if state.login_state == "BBS_PAUSE" {
-        state.login_state = state.return_state.clone();
-        if state.login_state == "BBS_MAIN" {
+    if state.login_state == LoginState::BbsPause {
+        state.login_state = state.return_state;
+        if state.login_state == LoginState::BbsMain {
             return ProcessResult {
                 lines: bbs::render_main_menu(&state),
                 next_state: state,
@@ -170,7 +171,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                 status: None,
             };
         }
-        if state.login_state == "BBS_POSTS" {
+        if state.login_state == LoginState::BbsPosts {
             return ProcessResult {
                 lines: bbs::render_post_list(&state),
                 next_state: state,
@@ -186,11 +187,11 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
         };
     }
 
-    if state.login_state == "PASSWORD" {
+    if state.login_state == LoginState::Password {
         // Simple fixed password for demo
         if input == "admin" || input == "password" || input == "tecnoter" {
             state.is_authenticated = true;
-            state.login_state = "PROMPT".to_string();
+            state.login_state = LoginState::Prompt;
             return ProcessResult {
                 lines: vec![
                     WasmLine {
@@ -207,7 +208,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                 status: None,
             };
         } else {
-            state.login_state = "LOGIN".to_string();
+            state.login_state = LoginState::Login;
             return ProcessResult {
                 lines: vec![
                     WasmLine {
@@ -226,20 +227,20 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
         }
     }
 
-    if state.login_state == "MAIL" {
-        state.login_state = "PROMPT".to_string();
+    if state.login_state == LoginState::Mail {
+        state.login_state = LoginState::Prompt;
         state.mail_recipient = None;
         // Not a command: the line was a message body, and the status of the
         // `mail` that opened the prompt stands.
         return ProcessResult::carrying("Mail sent.".to_string(), state);
     }
 
-    if state.login_state == "EDITING" {
+    if state.login_state == LoginState::Editing {
         return editor_line(state, input);
     }
 
-    if state.login_state == "MESSAGE" {
-        state.login_state = "PROMPT".to_string();
+    if state.login_state == LoginState::Message {
+        state.login_state = LoginState::Prompt;
         return ProcessResult::carrying("Message sent.".to_string(), state);
     }
 
@@ -264,7 +265,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
     // Checked before anything runs, so a mistyped option is reported rather
     // than ignored. Internal commands and the menu keystrokes are exempt: they
     // are not a command line.
-    if !cmd.starts_with('_') && !state.login_state.starts_with("BBS") {
+    if !cmd.starts_with('_') && !state.login_state.is_bbs() {
         if let Some(problem) = crate::registry::check_args(&cmd, &cmd_parts[1..]) {
             return ProcessResult::failing(problem, state, status::MISUSE);
         }
@@ -274,7 +275,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
     if cmd.starts_with('_') {
         match cmd.as_str() {
             "_boot" => {
-                state.login_state = "BOOT".to_string();
+                state.login_state = LoginState::Boot;
                 return ProcessResult {
                     lines: vec![
                         WasmLine {
@@ -344,7 +345,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                 };
             }
             "_start_login" => {
-                state.login_state = "LOGIN".to_string();
+                state.login_state = LoginState::Login;
                 return ProcessResult {
                     lines: vec![],
                     next_state: state,
@@ -361,13 +362,13 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                 if username == "guest" || username == "bbs" || username == "admin" {
                     state.current_user = username.clone();
                     if username == "admin" {
-                        state.login_state = "PASSWORD".to_string();
+                        state.login_state = LoginState::Password;
                     } else if username == "bbs" {
                         state.is_authenticated = true;
-                        state.login_state = "BBS_MAIN".to_string();
+                        state.login_state = LoginState::BbsMain;
                     } else {
                         state.is_authenticated = true;
-                        state.login_state = "PROMPT".to_string();
+                        state.login_state = LoginState::Prompt;
                     }
                     return ProcessResult {
                         lines: vec![WasmLine {
@@ -475,19 +476,19 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
     }
 
     // BBS State Overrides
-    if state.login_state.starts_with("BBS") {
+    if state.login_state.is_bbs() {
         // Check for numeric choice first
         if let Ok(num) = cmd.parse::<usize>() {
             if num > 0 {
-                if state.login_state == "BBS_MAIN" {
+                if state.login_state == LoginState::BbsMain {
                     if num <= state.pages.len() {
                         let slug = &state.pages[num - 1].slug;
                         let output = commands::cat::handle(&state, vec![slug]);
-                        state.return_state = "BBS_MAIN".to_string();
-                        state.login_state = "BBS_PAUSE".to_string();
+                        state.return_state = LoginState::BbsMain;
+                        state.login_state = LoginState::BbsPause;
                         return ProcessResult::simple(output.text, state);
                     }
-                } else if state.login_state == "BBS_POSTS" {
+                } else if state.login_state == LoginState::BbsPosts {
                     let filtered_posts: Vec<_> = if state.cwd.starts_with("/categories/") {
                         let cat = &state.cwd[12..];
                         state
@@ -509,11 +510,11 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                     if num <= filtered_posts.len() {
                         let post = filtered_posts[num - 1];
                         let output = commands::cat::handle(&state, vec![&post.slug]);
-                        state.return_state = "BBS_MAIN".to_string();
-                        state.login_state = "BBS_PAUSE".to_string();
+                        state.return_state = LoginState::BbsMain;
+                        state.login_state = LoginState::BbsPause;
                         return ProcessResult::simple(output.text, state);
                     }
-                } else if state.login_state == "BBS_CATEGORIES" {
+                } else if state.login_state == LoginState::BbsCategories {
                     let mut cats: Vec<String> = state
                         .posts
                         .iter()
@@ -523,7 +524,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                     cats.dedup();
                     if num <= cats.len() {
                         state.cwd = format!("/categories/{}", cats[num - 1]);
-                        state.login_state = "BBS_POSTS".to_string();
+                        state.login_state = LoginState::BbsPosts;
                         return ProcessResult {
                             lines: bbs::render_post_list(&state),
                             next_state: state,
@@ -537,11 +538,11 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
 
         match cmd.as_str() {
             "q" => {
-                state.login_state = "PROMPT".to_string();
+                state.login_state = LoginState::Prompt;
                 return ProcessResult::simple("Returned to system shell.".to_string(), state);
             }
             "m" => {
-                state.login_state = "BBS_MAIN".to_string();
+                state.login_state = LoginState::BbsMain;
                 return ProcessResult {
                     lines: bbs::render_main_menu(&state),
                     next_state: state,
@@ -550,7 +551,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                 };
             }
             "r" | "l" => {
-                state.login_state = "BBS_POSTS".to_string();
+                state.login_state = LoginState::BbsPosts;
                 return ProcessResult {
                     lines: bbs::render_post_list(&state),
                     next_state: state,
@@ -559,8 +560,8 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                 };
             }
             "s" => {
-                state.return_state = "BBS_MAIN".to_string();
-                state.login_state = "BBS_PAUSE".to_string();
+                state.return_state = LoginState::BbsMain;
+                state.login_state = LoginState::BbsPause;
                 return ProcessResult {
                     lines: bbs::render_system_stats(&state),
                     next_state: state,
@@ -569,7 +570,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                 };
             }
             "c" => {
-                state.login_state = "BBS_CATEGORIES".to_string();
+                state.login_state = LoginState::BbsCategories;
                 return ProcessResult {
                     lines: bbs::render_category_list(&state),
                     next_state: state,
@@ -578,8 +579,8 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                 };
             }
             "u" => {
-                state.return_state = "BBS_MAIN".to_string();
-                state.login_state = "BBS_PAUSE".to_string();
+                state.return_state = LoginState::BbsMain;
+                state.login_state = LoginState::BbsPause;
                 return ProcessResult {
                     lines: bbs::render_user_list(&state),
                     next_state: state,
@@ -635,16 +636,16 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
         "stats" => ProcessResult::simple(commands::stats::handle(&state), state),
         "whoami" => ProcessResult::simple(commands::whoami::handle(&state), state),
         "fortune" => {
-            if state.login_state.starts_with("BBS") {
-                state.return_state = "BBS_MAIN".to_string();
-                state.login_state = "BBS_PAUSE".to_string();
+            if state.login_state.is_bbs() {
+                state.return_state = LoginState::BbsMain;
+                state.login_state = LoginState::BbsPause;
             }
             ProcessResult::simple(commands::fortune::handle(&state), state)
         }
         "cowsay" => {
-            if state.login_state.starts_with("BBS") {
-                state.return_state = "BBS_MAIN".to_string();
-                state.login_state = "BBS_PAUSE".to_string();
+            if state.login_state.is_bbs() {
+                state.return_state = LoginState::BbsMain;
+                state.login_state = LoginState::BbsPause;
             }
             let art = commands::cowsay::handle(cmd_parts[1..].to_vec());
             ProcessResult {
@@ -658,16 +659,16 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
             }
         }
         "uptime" => {
-            if state.login_state.starts_with("BBS") {
-                state.return_state = "BBS_MAIN".to_string();
-                state.login_state = "BBS_PAUSE".to_string();
+            if state.login_state.is_bbs() {
+                state.return_state = LoginState::BbsMain;
+                state.login_state = LoginState::BbsPause;
             }
             ProcessResult::simple(commands::uptime::handle(&state), state)
         }
         "weather" | "climate" => {
-            if state.login_state.starts_with("BBS") {
-                state.return_state = "BBS_MAIN".to_string();
-                state.login_state = "BBS_PAUSE".to_string();
+            if state.login_state.is_bbs() {
+                state.return_state = LoginState::BbsMain;
+                state.login_state = LoginState::BbsPause;
             }
             ProcessResult::simple(commands::weather::handle(), state)
         }
@@ -676,7 +677,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                 let sub_cmd = cmd_parts[1].to_lowercase();
                 match sub_cmd.as_str() {
                     "r" | "l" => {
-                        state.login_state = "BBS_POSTS".to_string();
+                        state.login_state = LoginState::BbsPosts;
                         return ProcessResult {
                             lines: bbs::render_post_list(&state),
                             next_state: state,
@@ -685,7 +686,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                         };
                     }
                     "c" => {
-                        state.login_state = "BBS_CATEGORIES".to_string();
+                        state.login_state = LoginState::BbsCategories;
                         return ProcessResult {
                             lines: bbs::render_category_list(&state),
                             next_state: state,
@@ -694,8 +695,8 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                         };
                     }
                     "s" => {
-                        state.return_state = "BBS_MAIN".to_string();
-                        state.login_state = "BBS_PAUSE".to_string();
+                        state.return_state = LoginState::BbsMain;
+                        state.login_state = LoginState::BbsPause;
                         return ProcessResult {
                             lines: bbs::render_system_stats(&state),
                             next_state: state,
@@ -704,8 +705,8 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                         };
                     }
                     "u" => {
-                        state.return_state = "BBS_MAIN".to_string();
-                        state.login_state = "BBS_PAUSE".to_string();
+                        state.return_state = LoginState::BbsMain;
+                        state.login_state = LoginState::BbsPause;
                         return ProcessResult {
                             lines: bbs::render_user_list(&state),
                             next_state: state,
@@ -714,7 +715,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                         };
                     }
                     _ => {
-                        state.login_state = "BBS_MAIN".to_string();
+                        state.login_state = LoginState::BbsMain;
                         return ProcessResult {
                             lines: bbs::render_main_menu(&state),
                             next_state: state,
@@ -724,7 +725,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                     }
                 }
             }
-            state.login_state = "BBS_MAIN".to_string();
+            state.login_state = LoginState::BbsMain;
             ProcessResult {
                 lines: bbs::render_main_menu(&state),
                 next_state: state,
@@ -770,7 +771,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                 );
             }
             state.mail_recipient = Some(cmd_parts[1].to_string());
-            state.login_state = "MAIL".to_string();
+            state.login_state = LoginState::Mail;
             // A command that ran: it accepted the addressee. The line that
             // follows is the body, and that is the part which is not a command.
             ProcessResult {
@@ -781,7 +782,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
             }
         }
         "msg" | "message" => {
-            state.login_state = "MESSAGE".to_string();
+            state.login_state = LoginState::Message;
             // A command that ran: it accepted the addressee. The line that
             // follows is the body, and that is the part which is not a command.
             ProcessResult {
@@ -824,7 +825,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                 }
             }];
             lines.push(crate::editor::help());
-            state.login_state = "EDITING".to_string();
+            state.login_state = LoginState::Editing;
             ProcessResult {
                 lines: lines
                     .into_iter()
@@ -1031,7 +1032,7 @@ fn editor_line(mut state: SystemState, input: &str) -> ProcessResult {
         }
         Line::Finish => {
             let editor = state.editor.clone();
-            state.login_state = "PROMPT".to_string();
+            state.login_state = LoginState::Prompt;
 
             let message = if editor.name.is_empty() {
                 format!(
