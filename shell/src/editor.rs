@@ -73,8 +73,8 @@ impl Editor {
         if let Some(rest) = line.strip_prefix('\\') {
             return Line::Text(rest.to_string());
         }
-        if line.starts_with(':') {
-            return Line::Command(line[1..].to_string());
+        if let Some(command) = line.strip_prefix(':') {
+            return Line::Command(command.to_string());
         }
         Line::Text(line.to_string())
     }

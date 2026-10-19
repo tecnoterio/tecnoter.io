@@ -41,7 +41,7 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+
     use crate::text::floor_char_boundary;
 
     #[test]

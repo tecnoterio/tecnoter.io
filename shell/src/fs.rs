@@ -203,7 +203,7 @@ fn tagged<'a>(
 }
 
 /// Every post, or every page.
-fn plain<'a>(state: &'a SystemState, pages: bool) -> Vec<(&'a str, String, String)> {
+fn plain(state: &SystemState, pages: bool) -> Vec<(&str, String, String)> {
     if pages {
         state
             .pages

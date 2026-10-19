@@ -86,7 +86,7 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> String {
     // A path that names a file rather than a directory is one entry, not an
     // error. This reported "No such directory" about files that exist.
     if operand.is_some() && !fs::is_dir(state, &target_path) {
-        let leaf = target_path.split('/').last().unwrap_or("");
+        let leaf = target_path.split('/').next_back().unwrap_or("");
         return match describe(state, leaf) {
             Some(entry) if long_format => long_line(leaf, &entry),
             Some(_) => leaf.to_string(),
@@ -94,7 +94,7 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> String {
             // than the path it resolved to: `ls bio` used to blame "/bio".
             None => format!(
                 "ls: cannot access '{}': No such file or directory",
-                operand.unwrap()
+                operand.unwrap_or_default()
             ),
         };
     }

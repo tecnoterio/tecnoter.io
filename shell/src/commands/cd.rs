@@ -22,7 +22,7 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> CdResult {
     // not there, and "no such directory" is the wrong thing to say about it.
     // This used to check only posts and pages, so a file the visitor created
     // with `edit` was reported as missing rather than as a file.
-    let leaf = target.split('/').last().unwrap_or("");
+    let leaf = target.split('/').next_back().unwrap_or("");
     let is_file = crate::fs::content_url(state, leaf).is_some()
         || crate::storage::list().iter().any(|name| name == leaf);
 

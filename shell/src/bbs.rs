@@ -29,11 +29,7 @@ fn get_line(text: &str, align: &str, width: usize) -> String {
     let text_len = text.chars().count();
 
     let line = if align == "center" {
-        let total_padding = if content_width > text_len {
-            content_width - text_len
-        } else {
-            0
-        };
+        let total_padding = content_width.saturating_sub(text_len);
         let pad_left = total_padding / 2;
         let pad_right = total_padding - pad_left;
         format!("{}{}{}", " ".repeat(pad_left), text, " ".repeat(pad_right))
@@ -41,11 +37,7 @@ fn get_line(text: &str, align: &str, width: usize) -> String {
         format!(
             "{}{}",
             text,
-            " ".repeat(if content_width > text_len {
-                content_width - text_len
-            } else {
-                0
-            })
+            " ".repeat(content_width.saturating_sub(text_len))
         )
     };
 
@@ -191,7 +183,7 @@ pub fn render_post_list(state: &SystemState) -> Vec<WasmLine> {
             "regular",
         ));
     } else {
-        let half = (filtered_posts.len() + 1) / 2;
+        let half = filtered_posts.len().div_ceil(2);
         for i in 0..half {
             let p1 = filtered_posts[i];
             let id1 = i + 1;
@@ -297,8 +289,7 @@ pub fn render_system_stats(state: &SystemState) -> Vec<WasmLine> {
 
 pub fn render_user_list(state: &SystemState) -> Vec<WasmLine> {
     let width = width(state);
-    let mut out = Vec::new();
-    out.push(wrap(get_border("top", width), "bbs-border"));
+    let mut out = vec![wrap(get_border("top", width), "bbs-border")];
     out.push(wrap(
         get_line(" CHANNEL 5: CURRENTLY ONLINE USERS ", "center", width),
         "bbs-title",
@@ -356,8 +347,7 @@ pub fn render_user_list(state: &SystemState) -> Vec<WasmLine> {
 
 pub fn render_bulletins(state: &SystemState) -> Vec<WasmLine> {
     let width = width(state);
-    let mut out = Vec::new();
-    out.push(wrap(get_border("top", width), "bbs-border"));
+    let mut out = vec![wrap(get_border("top", width), "bbs-border")];
     out.push(wrap(
         get_line(" CHANNEL 2: SYSTEM BULLETINS ", "center", width),
         "bbs-title",
@@ -452,8 +442,7 @@ pub fn render_category_list(state: &SystemState) -> Vec<WasmLine> {
 
 pub fn render_help(state: &SystemState) -> Vec<WasmLine> {
     let width = width(state);
-    let mut out = Vec::new();
-    out.push(wrap(get_border("top", width), "bbs-border"));
+    let mut out = vec![wrap(get_border("top", width), "bbs-border")];
     out.push(wrap(
         get_line("--- BBS COMMAND LIST ---", "center", width),
         "bbs-header",

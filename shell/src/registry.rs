@@ -38,6 +38,9 @@ impl Command {
 /// check cannot disagree about what a command takes. `flags` is the options the
 /// implementation actually honours — a test below walks this table and fails if
 /// one claims something it does not.
+// One row per command in the table below. A struct literal per row would
+// double its length, so the constructor takes the fields positionally.
+#[allow(clippy::too_many_arguments)]
 const fn cmd(
     name: &'static str,
     desc: &'static str,
@@ -188,7 +191,7 @@ pub fn check_args(name: &str, args: &[&str]) -> Option<String> {
                     "{}: unrecognized option '{}' (try '{}')",
                     name,
                     spelled,
-                    format!("-{}", known)
+                    format_args!("-{}", known)
                 ),
                 None => format!(
                     "{}: unrecognized option '{}' (this command takes none)",
@@ -243,7 +246,7 @@ pub fn closest(input: &str) -> Option<&'static Command> {
             } else {
                 distance + 1
             };
-            if best.map_or(true, |(best_score, _)| score < best_score) {
+            if best.is_none_or(|(best_score, _)| score < best_score) {
                 best = Some((score, command));
             }
         }

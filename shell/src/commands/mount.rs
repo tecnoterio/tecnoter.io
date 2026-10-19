@@ -38,7 +38,7 @@ pub fn handle(state: &SystemState) -> String {
     out.push(format!(
         "{:<22} {}",
         "content loaded",
-        format!(
+        format_args!(
             "{} post(s), {} page(s)",
             state.posts.len(),
             state.pages.len()

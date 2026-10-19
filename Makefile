@@ -1,4 +1,4 @@
-.PHONY: help build serve dev build-content clean build-wasm size-budget accept-content preview test test-kernel shell spike font
+.PHONY: help build serve dev build-content clean build-wasm size-budget lint accept-content preview test test-kernel shell spike font
 
 help:
 	@echo "tecnoterio - Zola + Rust/WASM"
@@ -118,8 +118,14 @@ shell: build
 
 test: test-rust test-browser test-display
 
-test-rust:
+test-rust: lint
 	cd shell && cargo test
+
+# The library is held to clippy's default lints. Test fixtures still set struct
+# fields after Default::default(); that is a style lint in test code only, and
+# it is left out here until those fixtures are rewritten.
+lint:
+	cd shell && cargo fmt --check && cargo clippy --no-default-features --lib -- -D warnings
 
 # The kernel's browser half, in Rust. This is where "the state survived the
 # round trip through JavaScript" is actually checked, so it runs the module in

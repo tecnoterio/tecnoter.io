@@ -8,7 +8,7 @@ pub fn handle(state: &SystemState) -> String {
     // From the same list `who` and `uptime` read, rather than a count invented
     // from the number of posts.
     let online = state.online_sessions().len();
-    vec![
+    [
         format!("Node:          {}", info.node_name),
         format!("Software:      ttsh-rust {}", state.version),
         format!("Uptime:        {}", info.uptime),

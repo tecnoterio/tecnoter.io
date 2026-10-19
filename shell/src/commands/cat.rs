@@ -55,8 +55,7 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> CatResult {
 fn one(state: &SystemState, input_path: &str) -> Option<String> {
     let leaf = input_path
         .split('/')
-        .filter(|s| !s.is_empty())
-        .last()
+        .rfind(|s| !s.is_empty())
         .unwrap_or(input_path);
 
     // A file the visitor created with `edit` is stored locally rather than

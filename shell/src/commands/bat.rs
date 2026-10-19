@@ -35,8 +35,7 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> (Vec<WasmLine>, String) {
     let input_path = args[0];
     let leaf = input_path
         .split('/')
-        .filter(|s| !s.is_empty())
-        .last()
+        .rfind(|s| !s.is_empty())
         .unwrap_or(input_path);
 
     // A file the visitor wrote with `edit` is already text: render it directly

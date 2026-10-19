@@ -725,12 +725,12 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                 }
             }
             state.login_state = "BBS_MAIN".to_string();
-            return ProcessResult {
+            ProcessResult {
                 lines: bbs::render_main_menu(&state),
                 next_state: state,
                 handled: true,
                 status: None,
-            };
+            }
         }
         "cat" => {
             let res = commands::cat::handle(&state, cmd_parts[1..].to_vec());
@@ -754,12 +754,12 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                     line_type: "regular".to_string(),
                 });
             }
-            return ProcessResult {
+            ProcessResult {
                 lines,
                 next_state: state,
                 handled: true,
                 status: None,
-            };
+            }
         }
         "mail" => {
             if cmd_parts.len() < 2 {
@@ -825,7 +825,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
             }];
             lines.push(crate::editor::help());
             state.login_state = "EDITING".to_string();
-            return ProcessResult {
+            ProcessResult {
                 lines: lines
                     .into_iter()
                     .map(|t| WasmLine {
@@ -836,7 +836,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                 next_state: state,
                 handled: true,
                 status: None,
-            };
+            }
         }
         "rm" => {
             let flags: Vec<&str> = cmd_parts[1..]
@@ -897,7 +897,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
             if removed > 0 {
                 message = format!("removed {} file(s).\n{}", removed, message);
             }
-            return ProcessResult::failing(message, state, status::ERROR);
+            ProcessResult::failing(message, state, status::ERROR)
         }
         "clear" => ProcessResult {
             lines: vec![WasmLine {
@@ -932,7 +932,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
             state.matrix_remaining = commands::matrix::LINE_COUNT;
             // The kernel decides the run is over once the counter hits zero; the
             // display only paces the ticks.
-            return ProcessResult {
+            ProcessResult {
                 lines: vec![WasmLine {
                     text: "".to_string(),
                     line_type: "clearScreen".to_string(),
@@ -940,7 +940,7 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                 next_state: state,
                 handled: true,
                 status: None,
-            };
+            }
         }
         "ansi" => {
             let _ = commands::ansi::handle(&state, cmd_parts[1..].to_vec());

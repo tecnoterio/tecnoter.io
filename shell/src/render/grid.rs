@@ -249,7 +249,7 @@ impl Screen {
     /// Every row's text, newline separated, trailing blank rows dropped.
     pub fn plain_text(&self) -> String {
         let mut rows: Vec<String> = self.buffer.iter().map(|r| r.text()).collect();
-        while rows.last().map_or(false, |last| last.is_empty()) {
+        while rows.last().is_some_and(|last| last.is_empty()) {
             rows.pop();
         }
         rows.join("\n")
@@ -275,7 +275,7 @@ impl Screen {
             .chain(self.buffer.iter())
             .map(|row| row.text())
             .collect();
-        while out.last().map_or(false, |last| last.is_empty()) {
+        while out.last().is_some_and(|last| last.is_empty()) {
             out.pop();
         }
         out
