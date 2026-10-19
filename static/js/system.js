@@ -148,6 +148,11 @@ export function processWithWasm(line) {
             return;
           }
 
+          if (lineObj.lineType === "openUrl") {
+            window.open(lineObj.text, '_blank');
+            return;
+          }
+
           if (lineObj.lineType === "internalInstruction") {
             window.dispatchEvent(new CustomEvent('internal-instruction', { detail: lineObj.text }));
             return;

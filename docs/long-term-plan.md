@@ -97,7 +97,8 @@ Each phase leaves the site published and working; none requires rewriting everyt
 - [ ] Split `tecnoter-core` and `tecnoter-web`
 - [ ] Exported `Kernel` object; `process_input` takes only the line
 - [ ] Single command registry (name, help, `man`, completion)
-- [ ] `enum` for login and BBS states; `enum Effect` instead of `_OPEN_URL_` and friends
+- [x] `enum` for login and BBS states (`LoginState`, same wire names)
+- [ ] `enum Effect` instead of `_OPEN_URL_` and friends. Opening a URL is done: `social` returns an `Outcome`, and the browser gets an `openUrl` line. `_MATRIX_`-style instructions and `_history_*` dispatch are still strings
 - [ ] Parser with quotes and simple `|` (`ls | grep`, `cat x | less`)
 - [ ] Rust fetches `index.json` and keeps history in localStorage
 - [ ] CLI binary of the core (`tecnoter` in a real terminal)

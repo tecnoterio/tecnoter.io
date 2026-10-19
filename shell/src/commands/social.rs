@@ -1,6 +1,15 @@
 use crate::state::SystemState;
 
-pub fn handle(state: &SystemState, args: Vec<&str>) -> String {
+/// What `social` asks the front door to do. Opening a URL is something only a
+/// browser can do, so the command says so rather than returning text that the
+/// shell has to recognise.
+#[derive(Debug, PartialEq)]
+pub enum Outcome {
+    Text(String),
+    Open(String),
+}
+
+pub fn handle(state: &SystemState, args: Vec<&str>) -> Outcome {
     let mut out = String::from("Connected Social Networks:\n");
     if state.socials.is_empty() {
         out.push_str(" (none configured)\n");
@@ -12,7 +21,7 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> String {
 
     let Some(network) = args.first() else {
         out.push_str("\nUsage: social [network] — opens that network in a new tab.\n");
-        return out;
+        return Outcome::Text(out);
     };
 
     // The name is echoed as typed. Lowercasing it meant `social GitHub`
@@ -22,7 +31,7 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> String {
         .iter()
         .find(|s| s.name.eq_ignore_ascii_case(network))
     {
-        Some(social) => format!("_OPEN_URL_{}", social.url),
+        Some(social) => Outcome::Open(social.url.clone()),
         None => {
             let names: Vec<&str> = state.socials.iter().map(|s| s.name.as_str()).collect();
             let known = if names.is_empty() {
@@ -30,7 +39,47 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> String {
             } else {
                 names.join(", ")
             };
-            format!("social: {}: no such network (known: {})", network, known)
+            Outcome::Text(format!(
+                "social: {}: no such network (known: {})",
+                network, known
+            ))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::Social;
+
+    fn state_with_github() -> SystemState {
+        let mut state = SystemState::default();
+        state.socials.push(Social {
+            name: "GitHub".to_string(),
+            url: "https://github.com/example".to_string(),
+        });
+        state
+    }
+
+    #[test]
+    fn a_known_network_is_an_open_request_for_its_url() {
+        assert_eq!(
+            handle(&state_with_github(), vec!["GitHub"]),
+            Outcome::Open("https://github.com/example".to_string())
+        );
+    }
+
+    #[test]
+    fn an_unknown_network_is_text_and_names_what_was_typed() {
+        let out = handle(&state_with_github(), vec!["Mastodon"]);
+        assert!(matches!(out, Outcome::Text(ref t) if t.contains("Mastodon: no such network")));
+    }
+
+    #[test]
+    fn no_argument_lists_the_networks() {
+        let out = handle(&state_with_github(), vec![]);
+        assert!(
+            matches!(out, Outcome::Text(ref t) if t.contains("GitHub: https://github.com/example"))
+        );
     }
 }

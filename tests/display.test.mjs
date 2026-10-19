@@ -469,6 +469,20 @@ test('display', { concurrency: false }, async (t) => {
       }
     });
 
+    await t.test('social opens the network in a new tab', async () => {
+      // The shell asks for the URL with an openUrl line; the browser opens it.
+      const result = await onPage('/', async () => {
+        const state = await bootTerminal();
+        const opened = [];
+        window.open = (url) => opened.push(url);
+        const social = state.socials[0];
+        await press(`social ${social.name}`);
+        for (let i = 0; i < 20 && opened.length === 0; i++) await sleep(100);
+        return { opened, expected: social.url };
+      });
+      assert.deepEqual(result.opened, [result.expected]);
+    });
+
     await t.test('the display font is local and actually loads', async () => {
       // It was linked from Google Fonts in all seven templates, which made a
       // third-party render-blocking request on every page and left the search

@@ -966,28 +966,26 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
         "who" => ProcessResult::simple(commands::who::handle(&state), state),
         "date" => ProcessResult::simple(commands::date::handle(&state), state),
         "motd" => ProcessResult::simple(commands::motd::handle(&state), state),
-        "social" => {
-            let output = commands::social::handle(&state, cmd_parts[1..].to_vec());
-            if output.starts_with("_OPEN_URL_") {
-                let url = output.replace("_OPEN_URL_", "");
-                return ProcessResult {
-                    lines: vec![
-                        WasmLine {
-                            text: format!("Opening uplink to {}...", url),
-                            line_type: "regular".to_string(),
-                        },
-                        WasmLine {
-                            text: output,
-                            line_type: "internalInstruction".to_string(),
-                        },
-                    ],
-                    next_state: state,
-                    handled: true,
-                    status: None,
-                };
-            }
-            ProcessResult::simple(output, state)
-        }
+        "social" => match commands::social::handle(&state, cmd_parts[1..].to_vec()) {
+            commands::social::Outcome::Open(url) => ProcessResult {
+                lines: vec![
+                    WasmLine {
+                        text: format!("Opening uplink to {}...", url),
+                        line_type: "regular".to_string(),
+                    },
+                    // The browser opens it. A terminal has no browser, so there it
+                    // prints the URL, which is what the visitor needs.
+                    WasmLine {
+                        text: url,
+                        line_type: "openUrl".to_string(),
+                    },
+                ],
+                next_state: state,
+                handled: true,
+                status: None,
+            },
+            commands::social::Outcome::Text(text) => ProcessResult::simple(text, state),
+        },
         _ => {
             // Silence here reads as a broken shell. `stats` was advertised by
             // help and routed nowhere, and the only clue was nothing at all.

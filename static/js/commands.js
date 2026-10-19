@@ -40,10 +40,7 @@ function stopMatrix() {
 // Instruction Handler: the few things only a browser can do.
 window.addEventListener('internal-instruction', (e) => {
   const instruction = e.detail;
-  if (instruction.startsWith("_OPEN_URL_")) {
-    const url = instruction.replace("_OPEN_URL_", "");
-    window.open(url, '_blank');
-  } else if (instruction === "exit") {
+  if (instruction === "exit") {
     print("Terminating session...");
     setTimeout(() => { window.location.href = "about:blank"; }, 1000);
   }
