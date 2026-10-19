@@ -84,7 +84,7 @@ Each phase leaves the site published and working; none requires rewriting everyt
 
 ### Phase 1: safety net
 
-- [ ] `cargo fmt`, `clippy` and `cargo test` in CI (`cargo test` runs in `make test`; fmt fails on nearly every file and clippy reports 25 warnings, so neither is a gate yet)
+- [x] `cargo fmt`, `clippy` and `cargo test` in CI. `make lint` gates fmt and clippy on the library; test fixtures still trip one clippy style lint and are not gated
 - [ ] Browser tests with Playwright: terminal mode, HUB mode, no JS, and the preview path
 - [x] Size budget in CI: gzipped WASM at most 150 KB (`make size-budget`). Hand-written JS is not budgeted yet; it is 44 KB and Phase 3 removes most of it
 - [x] Release profile: `opt-level = "z"`, `lto = true`, `codegen-units = 1`, `wasm-opt -Oz`. `panic = "abort"` is left out on purpose; it saved 29 bytes gzipped (see `shell/Cargo.toml`)
@@ -109,7 +109,7 @@ Each phase leaves the site published and working; none requires rewriting everyt
 - [ ] Rust renders output and listens to the keyboard via web-sys
 - [ ] Boot, login, BBS, history, autocomplete and `matrix` move to Rust
 - [ ] Knobs become `<button>` and `<input type=radio>` styled with CSS; Rust only reads their state
-- [ ] Delete system.js, ui.js, commands.js, listeners.js, bbs.js, fbui.js, terminal-page.js and the script in hardware.html
+- [ ] Delete system.js, ui.js, commands.js, listeners.js, bbs.js, fbui.js and the script in hardware.html (terminal-page.js is already gone)
 - [ ] CSP via `<meta>`: `script-src 'self' 'wasm-unsafe-eval'`, no inline `onclick`
 
 **Done when:** hand-written JS is only the loader (target: 30 lines or fewer) and the CSP blocks nothing.
