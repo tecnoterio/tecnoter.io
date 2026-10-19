@@ -1,4 +1,4 @@
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Clone, Default)]
 #[serde(rename_all = "camelCase")]
@@ -164,7 +164,11 @@ impl SystemState {
             ("wizard", "pts/1", "127.0.0.2"),
         ] {
             if self.current_user != user {
-                sessions.push(Session { user: user.to_string(), line: line.to_string(), from: from.to_string() });
+                sessions.push(Session {
+                    user: user.to_string(),
+                    line: line.to_string(),
+                    from: from.to_string(),
+                });
             }
         }
         sessions

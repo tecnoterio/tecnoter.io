@@ -17,7 +17,11 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> String {
 
     // The name is echoed as typed. Lowercasing it meant `social GitHub`
     // complained about "github", which is not what the visitor typed.
-    match state.socials.iter().find(|s| s.name.eq_ignore_ascii_case(network)) {
+    match state
+        .socials
+        .iter()
+        .find(|s| s.name.eq_ignore_ascii_case(network))
+    {
         Some(social) => format!("_OPEN_URL_{}", social.url),
         None => {
             let names: Vec<&str> = state.socials.iter().map(|s| s.name.as_str()).collect();

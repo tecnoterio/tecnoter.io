@@ -7,7 +7,10 @@
 
 #[cfg(target_arch = "wasm32")]
 pub fn now_string() -> String {
-    js_sys::Date::new_0().to_string().as_string().unwrap_or_default()
+    js_sys::Date::new_0()
+        .to_string()
+        .as_string()
+        .unwrap_or_default()
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -49,7 +52,13 @@ pub fn date_string_from_epoch(secs: i64) -> String {
     let days = secs.div_euclid(86_400);
     let (year, month, day) = civil_from_days(days);
     let weekday = WEEKDAYS[days.rem_euclid(7) as usize];
-    format!("{} {} {:02} {}", weekday, MONTHS[(month - 1) as usize], day, year)
+    format!(
+        "{} {} {:02} {}",
+        weekday,
+        MONTHS[(month - 1) as usize],
+        day,
+        year
+    )
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -81,7 +90,13 @@ pub fn format_epoch(secs: i64) -> String {
 
     format!(
         "{} {} {:02} {} {:02}:{:02}:{:02} GMT+0000 (Coordinated Universal Time)",
-        weekday, MONTHS[(month - 1) as usize], day, year, hour, minute, second
+        weekday,
+        MONTHS[(month - 1) as usize],
+        day,
+        year,
+        hour,
+        minute,
+        second
     )
 }
 
@@ -145,7 +160,13 @@ mod tests {
 
     #[test]
     fn round_trips_a_spread_of_dates() {
-        for (y, m, d) in [(1970, 1, 1), (1999, 12, 31), (2000, 2, 29), (2026, 10, 1), (2038, 1, 19)] {
+        for (y, m, d) in [
+            (1970, 1, 1),
+            (1999, 12, 31),
+            (2000, 2, 29),
+            (2026, 10, 1),
+            (2038, 1, 19),
+        ] {
             assert_eq!(civil_from_days(day(y, m, d)), (y, m as u32, d as u32));
         }
     }

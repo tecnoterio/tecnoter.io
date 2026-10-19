@@ -31,7 +31,12 @@ pub const UNDERLINE: u8 = 2;
 
 impl Default for Cell {
     fn default() -> Self {
-        Cell { ch: ' ', fg: 0x00FFB000, bg: 0x00000000, attr: 0 }
+        Cell {
+            ch: ' ',
+            fg: 0x00FFB000,
+            bg: 0x00000000,
+            attr: 0,
+        }
     }
 }
 
@@ -108,7 +113,11 @@ impl Screen {
             cols,
             rows,
             cursor: Cursor { col: 0, row: 0 },
-            buffer: (0..rows).map(|_| Row { cells: vec![Cell::default(); cols] }).collect(),
+            buffer: (0..rows)
+                .map(|_| Row {
+                    cells: vec![Cell::default(); cols],
+                })
+                .collect(),
             history: Vec::new(),
             scrolled: false,
         }
@@ -131,7 +140,11 @@ impl Screen {
         let cursor_line = self.cursor.row;
         self.cols = cols;
         self.rows = rows;
-        self.buffer = (0..rows).map(|_| Row { cells: vec![Cell::default(); cols] }).collect();
+        self.buffer = (0..rows)
+            .map(|_| Row {
+                cells: vec![Cell::default(); cols],
+            })
+            .collect();
         self.cursor = Cursor { col: 0, row: 0 };
         self.scrolled = false;
 
@@ -152,7 +165,11 @@ impl Screen {
         // Put the cursor on the last row it was on, or the last row available.
         let target = cursor_line.min(self.rows.saturating_sub(1));
         self.cursor.row = target;
-        self.cursor.col = self.buffer[target].text().chars().count().min(self.cols - 1);
+        self.cursor.col = self.buffer[target]
+            .text()
+            .chars()
+            .count()
+            .min(self.cols - 1);
     }
 
     /// Write text, wrapping and scrolling as needed. Whether the screen scrolled
@@ -187,7 +204,10 @@ impl Screen {
     fn put(&mut self, ch: char) {
         let col = self.cursor.col;
         let row = self.cursor.row;
-        self.buffer[row].cells[col] = Cell { ch, ..Cell::default() };
+        self.buffer[row].cells[col] = Cell {
+            ch,
+            ..Cell::default()
+        };
         self.cursor.col += 1;
     }
 
@@ -202,7 +222,9 @@ impl Screen {
             if self.history.len() > MAX_HISTORY {
                 self.history.remove(0);
             }
-            self.buffer.push(Row { cells: vec![Cell::default(); self.cols] });
+            self.buffer.push(Row {
+                cells: vec![Cell::default(); self.cols],
+            });
             self.scrolled = true;
         }
     }
@@ -296,7 +318,6 @@ impl Screen {
     pub fn rows(&self) -> &[Row] {
         &self.buffer
     }
-
 }
 
 #[cfg(test)]
@@ -311,7 +332,10 @@ mod tests {
     fn a_new_screen_is_blank() {
         let s = screen(80, 24);
         assert_eq!(s.plain_text(), "");
-        assert!(s.rows().iter().all(|r| r.cells.iter().all(|c| c.is_blank())));
+        assert!(s
+            .rows()
+            .iter()
+            .all(|r| r.cells.iter().all(|c| c.is_blank())));
     }
 
     #[test]
@@ -425,9 +449,7 @@ mod tests {
         // Whitespace is excluded from the comparison because a hard wrap in the
         // middle of a word leaves no character behind, and this grid breaks long
         // words rather than letting them overflow.
-        let letters = |t: &str| -> String {
-            t.chars().filter(|c| !c.is_whitespace()).collect()
-        };
+        let letters = |t: &str| -> String { t.chars().filter(|c| !c.is_whitespace()).collect() };
 
         let mut s = screen(20, 10);
         s.write("the quick brown fox jumps over the lazy dog");
@@ -435,7 +457,12 @@ mod tests {
 
         for cols in [8usize, 13, 40, 100] {
             s.resize(cols, 10);
-            assert_eq!(letters(&s.plain_text()), original, "lost text at cols={}", cols);
+            assert_eq!(
+                letters(&s.plain_text()),
+                original,
+                "lost text at cols={}",
+                cols
+            );
         }
     }
 
@@ -469,7 +496,6 @@ mod tests {
         s.write("still alive");
         assert!(s.cols >= 1);
     }
-
 
     #[test]
     fn the_grid_is_always_full_width() {
@@ -526,7 +552,10 @@ mod tests {
         let mut s = screen(20, 2);
         s.write("a\nb\nc\nd");
         let transcript = s.transcript();
-        assert_eq!(&transcript[transcript.len() - 2..], &["c".to_string(), "d".to_string()]);
+        assert_eq!(
+            &transcript[transcript.len() - 2..],
+            &["c".to_string(), "d".to_string()]
+        );
     }
 
     #[test]
@@ -552,7 +581,12 @@ mod tests {
         let mut s = screen(20, 4);
         s.write("a\nb\nc\nd\ne\nf\ng");
         for back in 0..=s.max_scrollback() {
-            assert!(s.viewport(back).len() <= 4, "back {} showed {} lines", back, s.viewport(back).len());
+            assert!(
+                s.viewport(back).len() <= 4,
+                "back {} showed {} lines",
+                back,
+                s.viewport(back).len()
+            );
         }
     }
 
@@ -585,9 +619,17 @@ mod tests {
             s.write(&format!("line {}", i));
             s.write("\n");
         }
-        assert!(s.history_len() <= MAX_HISTORY, "{} lines kept", s.history_len());
+        assert!(
+            s.history_len() <= MAX_HISTORY,
+            "{} lines kept",
+            s.history_len()
+        );
         // And what is kept is the most recent, not the oldest.
-        assert!(s.transcript().last().unwrap().contains(&format!("line {}", MAX_HISTORY + 49)));
+        assert!(s
+            .transcript()
+            .last()
+            .unwrap()
+            .contains(&format!("line {}", MAX_HISTORY + 49)));
     }
 
     #[test]

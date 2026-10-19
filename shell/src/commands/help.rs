@@ -24,7 +24,12 @@ pub fn handle() -> String {
         } else {
             format!("{} (also: {})", command.desc, aliases.join(", "))
         };
-        out.push(format!("  {:<width$}  {}", command.usage, desc, width = width));
+        out.push(format!(
+            "  {:<width$}  {}",
+            command.usage,
+            desc,
+            width = width
+        ));
     }
 
     out.join("\n")

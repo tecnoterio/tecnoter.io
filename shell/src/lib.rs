@@ -8,22 +8,22 @@
 
 use serde::{Deserialize, Serialize};
 
-pub mod state;
-pub mod shell;
-pub mod commands;
 pub mod bbs;
-pub mod fs;
-pub mod completer;
-pub mod http;
-pub mod ui;
-pub mod rng;
 pub mod clock;
-pub mod registry;
-pub mod tokenize;
-pub mod storage;
+pub mod commands;
+pub mod completer;
 pub mod editor;
-pub mod text;
+pub mod fs;
+pub mod http;
+pub mod registry;
 pub mod render;
+pub mod rng;
+pub mod shell;
+pub mod state;
+pub mod storage;
+pub mod text;
+pub mod tokenize;
+pub mod ui;
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -97,7 +97,9 @@ pub use wasm_api::{complete, process_input, suggest};
 // presentation concern and stays out of `SystemState`, which is serialized on
 // every keystroke and far too small for a cell grid.
 #[cfg(target_arch = "wasm32")]
-pub use render::screen_api::{screen_cells, screen_cursor, screen_new, screen_resize, screen_size, screen_text, screen_write};
+pub use render::screen_api::{
+    screen_cells, screen_cursor, screen_new, screen_resize, screen_size, screen_text, screen_write,
+};
 
 /// The characters the terminal can display, so the renderer's glyph atlas and
 /// the shipped font are both built from the shell's own list rather than

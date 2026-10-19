@@ -82,7 +82,10 @@ mod tests {
 
     #[test]
     fn the_usual_variables_expand() {
-        assert_eq!(handle(&state(), vec!["$user@$host:$cwd$"]), "guest@tecnoter.io:/pages$");
+        assert_eq!(
+            handle(&state(), vec!["$user@$host:$cwd$"]),
+            "guest@tecnoter.io:/pages$"
+        );
     }
 
     #[test]

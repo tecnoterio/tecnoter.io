@@ -17,9 +17,25 @@ use crate::text::NAMED;
 /// screens.
 const ART: &[char] = &[
     // Block elements, from the `matrix tecnoter` charset and `cowsay`.
-    '░', '▒', '▓', '█', '▀', '▄',
+    '░',
+    '▒',
+    '▓',
+    '█',
+    '▀',
+    '▄',
     // Box drawing, from the bulletin board's frames and rules.
-    '╔', '╗', '╚', '╝', '╠', '╣', '╟', '╢', '═', '║', '─', '│',
+    '╔',
+    '╗',
+    '╚',
+    '╝',
+    '╠',
+    '╣',
+    '╟',
+    '╢',
+    '═',
+    '║',
+    '─',
+    '│',
     // Markers, from the Markdown renderer. The task-list box is deliberately
     // absent: no font in this family has a geometric shape for it, so the
     // renderer draws one when it sees it.
@@ -86,7 +102,10 @@ mod tests {
         let set = terminal_charset();
         assert!(set.contains(&' '));
         assert!(set.contains(&'~'));
-        assert!(set.iter().filter(|c| c.is_ascii()).count() == 95, "ASCII should be 95");
+        assert!(
+            set.iter().filter(|c| c.is_ascii()).count() == 95,
+            "ASCII should be 95"
+        );
     }
 
     #[test]
@@ -95,7 +114,12 @@ mod tests {
         // charset fails here rather than rendering as a placeholder on a page.
         let set = terminal_charset();
         for (name, ch) in text::NAMED.iter() {
-            assert!(set.contains(ch), "decoder can emit &{}; ({:?}) but the charset has no glyph for it", name, ch);
+            assert!(
+                set.contains(ch),
+                "decoder can emit &{}; ({:?}) but the charset has no glyph for it",
+                name,
+                ch
+            );
         }
     }
 
@@ -113,7 +137,8 @@ mod tests {
             assert!(
                 set.contains(&substitute),
                 "U+{:04X} stands in for U+{:04X} but has no glyph of its own",
-                substitute as u32, content as u32
+                substitute as u32,
+                content as u32
             );
         }
     }
@@ -135,8 +160,13 @@ mod tests {
     #[test]
     fn the_bulletin_board_frames_are_displayable() {
         let set = terminal_charset();
-        for ch in ['╔', '╗', '╚', '╝', '╠', '╣', '╟', '╢', '═', '║', '─', '│'] {
-            assert!(set.contains(&ch), "the BBS draws {:?} but the charset lacks it", ch);
+        for ch in ['╔', '╗', '╚', '╝', '╠', '╣', '╟', '╢', '═', '║', '─', '│']
+        {
+            assert!(
+                set.contains(&ch),
+                "the BBS draws {:?} but the charset lacks it",
+                ch
+            );
         }
     }
 
@@ -157,9 +187,20 @@ mod tests {
         // it the way the shell does, and confirm every resulting character has
         // a glyph.
         let set = terminal_charset();
-        for sample in ["We&rsquo;re", "a &mdash; b", "&ldquo;x&rdquo;", "wait&hellip;", "90&deg;"] {
+        for sample in [
+            "We&rsquo;re",
+            "a &mdash; b",
+            "&ldquo;x&rdquo;",
+            "wait&hellip;",
+            "90&deg;",
+        ] {
             for ch in text::decode_entities(sample).chars() {
-                assert!(set.contains(&ch), "decoding {} produced {:?}, which has no glyph", sample, ch);
+                assert!(
+                    set.contains(&ch),
+                    "decoding {} produced {:?}, which has no glyph",
+                    sample,
+                    ch
+                );
             }
         }
     }

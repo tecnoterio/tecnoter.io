@@ -128,7 +128,10 @@ mod cli {
         // there is no HTTP client here that would not drag in a TLS stack.
         if url.contains("://") {
             std::thread::spawn(move || {
-                on_err(format!("no network transport in this build ({} not fetched)", url));
+                on_err(format!(
+                    "no network transport in this build ({} not fetched)",
+                    url
+                ));
             });
             return;
         }
@@ -136,11 +139,9 @@ mod cli {
         let relative = url.trim_start_matches('/').to_string();
         let path = root().join(&relative);
 
-        let handle = std::thread::spawn(move || {
-            match read(&path) {
-                Ok(body) => on_ok(body),
-                Err(reason) => on_err(format!("{}: {}", relative, reason)),
-            }
+        let handle = std::thread::spawn(move || match read(&path) {
+            Ok(body) => on_ok(body),
+            Err(reason) => on_err(format!("{}: {}", relative, reason)),
         });
 
         if let Ok(mut pending) = PENDING.lock() {

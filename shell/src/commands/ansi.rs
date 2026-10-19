@@ -3,8 +3,8 @@
 
 use crate::http;
 use crate::rng;
-use crate::ui;
 use crate::state::SystemState;
+use crate::ui;
 
 const SOURCES: [&str; 6] = [
     "https://raw.githubusercontent.com/lwlsn/ascii-art/master/ansi-art/a-team.ans",
@@ -128,7 +128,10 @@ pub fn handle(state: &SystemState, _args: Vec<&str>) -> String {
                 ui::debug(&format!("ansi: {}", reason));
             }
             crate::shell::defer_status(crate::shell::status::ERROR);
-            ui::emit(&format!("Error fetching ANSI art: {}", reason), "bbs-footer");
+            ui::emit(
+                &format!("Error fetching ANSI art: {}", reason),
+                "bbs-footer",
+            );
         },
     );
 
@@ -196,7 +199,11 @@ mod tests {
         let art = "BEFORE\u{1b}]0;title that never ends\nAFTER";
         let out = strip_escapes(art);
         assert!(out.starts_with("BEFORE"), "{}", out);
-        assert!(out.contains("AFTER"), "the rest of the art was lost: {:?}", out);
+        assert!(
+            out.contains("AFTER"),
+            "the rest of the art was lost: {:?}",
+            out
+        );
     }
 
     #[test]

@@ -19,8 +19,8 @@ use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use tecnoter_shell::state::{Fortune, Page, Post, Social, SystemInfo, SystemState};
 use tecnoter_shell::shell;
+use tecnoter_shell::state::{Fortune, Page, Post, Social, SystemInfo, SystemState};
 
 const DEFAULT_STATE: &str = "public/index.json";
 
@@ -60,7 +60,13 @@ fn main() -> ExitCode {
     // index.json the browser would have fetched.
     let site_root = state_path
         .parent()
-        .map(|p| if p.as_os_str().is_empty() { PathBuf::from(".") } else { p.to_path_buf() })
+        .map(|p| {
+            if p.as_os_str().is_empty() {
+                PathBuf::from(".")
+            } else {
+                p.to_path_buf()
+            }
+        })
         .unwrap_or_else(|| PathBuf::from("."));
     tecnoter_shell::http::set_local_root(site_root);
     tecnoter_shell::storage::set_dir(".tt-files");
@@ -119,7 +125,11 @@ fn repl(state: &mut SystemState) -> ExitCode {
         }
         // In the editor the line goes through whole; elsewhere a command does
         // not want its surrounding whitespace.
-        let input = if state.login_state == "EDITING" { line.as_str() } else { trimmed };
+        let input = if state.login_state == "EDITING" {
+            line.as_str()
+        } else {
+            trimmed
+        };
         *state = run_line(state, input);
         if interactive && state.login_state == "PROMPT" {
             print_prompt(state);
@@ -166,8 +176,12 @@ fn render(lines: &[tecnoter_shell::WasmLine]) {
 
 fn print_banner(state: &SystemState) {
     println!("{} — tecnoter.io shell kernel", state.version);
-    println!("  {} post(s), {} page(s), {} fortune(s)",
-        state.posts.len(), state.pages.len(), state.fortunes.len());
+    println!(
+        "  {} post(s), {} page(s), {} fortune(s)",
+        state.posts.len(),
+        state.pages.len(),
+        state.fortunes.len()
+    );
     println!("  type `help` for commands, `exit` to leave");
     println!();
     print_prompt(state);
@@ -222,8 +236,8 @@ fn fail(message: &str) -> ExitCode {
 fn load_state(path: &PathBuf) -> Result<SystemState, String> {
     let raw = std::fs::read_to_string(path)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    let json: serde_json::Value =
-        serde_json::from_str(&raw).map_err(|e| format!("{} is not valid JSON: {e}", path.display()))?;
+    let json: serde_json::Value = serde_json::from_str(&raw)
+        .map_err(|e| format!("{} is not valid JSON: {e}", path.display()))?;
 
     let mut state = SystemState::default();
 
@@ -253,12 +267,17 @@ fn load_state(path: &PathBuf) -> Result<SystemState, String> {
 
     state.socials = list(&json, "socials")
         .into_iter()
-        .map(|item| Social { name: text(&item, "name"), url: text(&item, "url") })
+        .map(|item| Social {
+            name: text(&item, "name"),
+            url: text(&item, "url"),
+        })
         .collect();
 
     state.fortunes = list(&json, "fortunes")
         .into_iter()
-        .map(|item| Fortune { text: text(&item, "text") })
+        .map(|item| Fortune {
+            text: text(&item, "text"),
+        })
         .collect();
 
     if let Some(info) = json.get("systemInfo") {
@@ -292,6 +311,10 @@ fn text(item: &serde_json::Value, key: &str) -> String {
 fn strings(item: &serde_json::Value, key: &str) -> Vec<String> {
     item.get(key)
         .and_then(|v| v.as_array())
-        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect()
+        })
         .unwrap_or_default()
 }

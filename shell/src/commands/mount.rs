@@ -11,14 +11,23 @@ pub fn handle(state: &SystemState) -> String {
 
     let mut out = vec![
         format!("{:<22} {}", "content", "zola build -> public/ (read-only)"),
-        format!("{:<22} {}", "page bodies", "public/<section>/<slug>/index.json"),
+        format!(
+            "{:<22} {}",
+            "page bodies", "public/<section>/<slug>/index.json"
+        ),
         format!("{:<22} {}", "markdown", "public/<section>/<slug>/index.md"),
     ];
 
     if cfg!(target_arch = "wasm32") {
-        out.push(format!("{:<22} {}", "your files", "browser localStorage (tecnoter_file_*)"));
+        out.push(format!(
+            "{:<22} {}",
+            "your files", "browser localStorage (tecnoter_file_*)"
+        ));
     } else {
-        out.push(format!("{:<22} {}", "your files", "this machine, .tt-files/"));
+        out.push(format!(
+            "{:<22} {}",
+            "your files", "this machine, .tt-files/"
+        ));
     }
 
     out.push(String::new());
@@ -26,7 +35,15 @@ pub fn handle(state: &SystemState) -> String {
     out.push(format!("{:<22} {}", "version", &state.version));
     out.push(format!("{:<22} {}", "user", &state.current_user));
     out.push(format!("{:<22} {}", "cwd", &state.cwd));
-    out.push(format!("{:<22} {}", "content loaded", format!("{} post(s), {} page(s)", state.posts.len(), state.pages.len())));
+    out.push(format!(
+        "{:<22} {}",
+        "content loaded",
+        format!(
+            "{} post(s), {} page(s)",
+            state.posts.len(),
+            state.pages.len()
+        )
+    ));
     out.push(String::new());
 
     if stored.is_empty() {

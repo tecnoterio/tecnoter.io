@@ -14,13 +14,13 @@
 //! started a browser and scraped the results out of a page; writing them here
 //! means they sit next to the code they cover and run with `cargo`.
 
+use js_sys::Promise;
 use serde_wasm_bindgen::{from_value, to_value};
 use tecnoter_shell::state::{Fortune, Page, Post, SystemState};
 use tecnoter_shell::WasmResponse;
-use js_sys::Promise;
-use web_sys::window;
 use wasm_bindgen_futures::JsFuture;
 use wasm_bindgen_test::*;
+use web_sys::window;
 
 wasm_bindgen_test_configure!(run_in_browser);
 
@@ -84,7 +84,9 @@ fn fixture() -> SystemState {
     page.categories = vec!["about".to_string()];
     state.pages.push(page);
 
-    state.fortunes = vec![Fortune { text: "a test fortune".to_string() }];
+    state.fortunes = vec![Fortune {
+        text: "a test fortune".to_string(),
+    }];
     state
 }
 
@@ -244,8 +246,16 @@ fn emoji_are_substituted_rather_than_looked_up() {
     let charset = tecnoter_shell::terminal_charset();
     for pair in &substitutions {
         let (from, to) = pair.split_once('\t').expect("a from/to pair");
-        assert!(!charset.contains(&from.to_string()), "{} should not be in the charset", from);
-        assert!(charset.contains(&to.to_string()), "{} should be in the charset", to);
+        assert!(
+            !charset.contains(&from.to_string()),
+            "{} should not be in the charset",
+            from
+        );
+        assert!(
+            charset.contains(&to.to_string()),
+            "{} should be in the charset",
+            to
+        );
     }
 }
 
@@ -287,7 +297,11 @@ async fn a_failure_that_arrives_late_is_still_reported() {
     page.url = "http://127.0.0.1:1".to_string();
     shell.state.pages.push(page);
 
-    assert_eq!(shell.status("cat gone"), 0, "the dispatch itself cannot know");
+    assert_eq!(
+        shell.status("cat gone"),
+        0,
+        "the dispatch itself cannot know"
+    );
 
     // The fetch resolves on a later turn of the event loop, so this has to
     // yield rather than ask again in a tight loop.
@@ -323,7 +337,11 @@ fn a_deferred_status_is_carried_by_the_next_command() {
     assert_eq!(shell.status("ping"), 0);
 
     tecnoter_shell::shell::defer_status(tecnoter_shell::shell::status::ERROR);
-    assert_eq!(shell.status("echo tick"), 1, "the deferred status was not carried");
+    assert_eq!(
+        shell.status("echo tick"),
+        1,
+        "the deferred status was not carried"
+    );
     // Taken, not read: the command after it is clean.
     assert_eq!(shell.status("echo tick"), 0, "the deferred status stuck");
 }

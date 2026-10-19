@@ -9,7 +9,6 @@
 //! carries the *names* — which is all `ls` needs — and bodies are read on
 //! demand.
 
-
 /// The prefix that keeps visitor files out of the way of the site's own keys
 /// (`tecnoter_mode`, `tecnoter_history`).
 pub const PREFIX: &str = "tecnoter_file_";
@@ -67,7 +66,9 @@ mod web {
         for i in 0..length {
             // localStorage.key returns null past the end, which the length
             // above can still race with if another tab writes.
-            let Ok(Some(key)) = storage.key(i) else { continue };
+            let Ok(Some(key)) = storage.key(i) else {
+                continue;
+            };
             if let Some(name) = super::name_for(&key) {
                 names.push(name.to_string());
             }
@@ -112,7 +113,9 @@ mod cli {
     }
 
     fn dir() -> PathBuf {
-        DIR.get().cloned().unwrap_or_else(|| PathBuf::from(".tt-files"))
+        DIR.get()
+            .cloned()
+            .unwrap_or_else(|| PathBuf::from(".tt-files"))
     }
 
     pub fn list() -> Vec<String> {
@@ -141,7 +144,6 @@ mod cli {
     pub fn remove(name: &str) -> Result<(), String> {
         std::fs::remove_file(dir().join(name)).map_err(|e| e.to_string())
     }
-
 }
 
 #[cfg(target_arch = "wasm32")]

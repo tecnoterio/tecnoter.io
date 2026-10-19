@@ -13,11 +13,24 @@ pub fn handle(state: &SystemState) -> String {
         format!("Software:      ttsh-rust {}", state.version),
         format!("Uptime:        {}", info.uptime),
         format!("Load average:  {}", info.load_average),
-        format!("Current user:  {} ({})", state.current_user, state.login_state),
+        format!(
+            "Current user:  {} ({})",
+            state.current_user, state.login_state
+        ),
         format!("Working dir:   {}", state.cwd),
-        format!("Posts / pages: {} / {}", state.posts.len(), state.pages.len()),
-        format!("Tags:          {}", unique(&state.posts, &state.pages, true)),
-        format!("Categories:    {}", unique(&state.posts, &state.pages, false)),
+        format!(
+            "Posts / pages: {} / {}",
+            state.posts.len(),
+            state.pages.len()
+        ),
+        format!(
+            "Tags:          {}",
+            unique(&state.posts, &state.pages, true)
+        ),
+        format!(
+            "Categories:    {}",
+            unique(&state.posts, &state.pages, false)
+        ),
         format!("Fortunes:      {}", state.fortunes.len()),
         format!("Users online:  {}", online),
     ]
@@ -27,9 +40,15 @@ pub fn handle(state: &SystemState) -> String {
 fn unique(posts: &[crate::state::Post], pages: &[crate::state::Page], tags: bool) -> String {
     let mut all: Vec<&str> = posts
         .iter()
-        .flat_map(|p| if tags { &p.tags } else { &p.categories }.iter().map(String::as_str))
+        .flat_map(|p| {
+            if tags { &p.tags } else { &p.categories }
+                .iter()
+                .map(String::as_str)
+        })
         .chain(pages.iter().flat_map(|p| {
-            if tags { &p.tags } else { &p.categories }.iter().map(String::as_str)
+            if tags { &p.tags } else { &p.categories }
+                .iter()
+                .map(String::as_str)
         }))
         .collect();
     all.sort_unstable();

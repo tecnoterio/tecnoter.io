@@ -1,6 +1,6 @@
 use crate::http;
-use crate::ui;
 use crate::state::SystemState;
+use crate::ui;
 
 /// Longest body shown before truncating, so a stray binary response cannot
 /// lock up the display.

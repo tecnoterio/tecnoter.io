@@ -16,7 +16,11 @@ pub fn handle(args: Vec<&str>) -> String {
     // One word per line inside the bubble, as cowsay does, with the bubble
     // drawn around the widest line so the edges line up.
     let speech: Vec<String> = args.iter().map(|word| format!("< {} >", word)).collect();
-    let width = speech.iter().map(|line| line.chars().count()).max().unwrap_or(0);
+    let width = speech
+        .iter()
+        .map(|line| line.chars().count())
+        .max()
+        .unwrap_or(0);
 
     let mut out = vec![format!(" {}", "_".repeat(width + 2))];
     out.extend(speech);
@@ -33,7 +37,11 @@ mod tests {
     fn with_no_argument_there_is_only_the_cow() {
         let out = handle(vec![]);
         assert!(out.contains("(oo)"), "{}", out);
-        assert!(!out.contains('<'), "an empty speech bubble was drawn: {}", out);
+        assert!(
+            !out.contains('<'),
+            "an empty speech bubble was drawn: {}",
+            out
+        );
     }
 
     #[test]
@@ -52,7 +60,10 @@ mod tests {
         let out = handle(vec!["a", "longer"]);
         let lines: Vec<&str> = out.lines().collect();
         let top = lines[0];
-        let bottom = lines.iter().find(|l| l.starts_with(' ') && l.contains('-')).unwrap();
+        let bottom = lines
+            .iter()
+            .find(|l| l.starts_with(' ') && l.contains('-'))
+            .unwrap();
 
         assert_eq!(
             top.chars().count(),

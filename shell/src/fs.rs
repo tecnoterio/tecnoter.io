@@ -173,16 +173,28 @@ pub fn resolve_content(state: &SystemState, path: &str) -> Option<Content> {
 ///
 /// They are different types, so they cannot be chained; a real filesystem would
 /// not have had that problem, which is what makes it worth a comment.
-fn tagged<'a>(state: &'a SystemState, key: &str, by_category: bool) -> Vec<(&'a str, String, String)> {
+fn tagged<'a>(
+    state: &'a SystemState,
+    key: &str,
+    by_category: bool,
+) -> Vec<(&'a str, String, String)> {
     let mut out = Vec::new();
     for post in &state.posts {
-        let fields = if by_category { &post.categories } else { &post.tags };
+        let fields = if by_category {
+            &post.categories
+        } else {
+            &post.tags
+        };
         if fields.iter().any(|t| t == key) {
             out.push((post.slug.as_str(), post.title.clone(), post.url.clone()));
         }
     }
     for page in &state.pages {
-        let fields = if by_category { &page.categories } else { &page.tags };
+        let fields = if by_category {
+            &page.categories
+        } else {
+            &page.tags
+        };
         if fields.iter().any(|t| t == key) {
             out.push((page.slug.as_str(), page.title.clone(), page.url.clone()));
         }
@@ -193,25 +205,52 @@ fn tagged<'a>(state: &'a SystemState, key: &str, by_category: bool) -> Vec<(&'a 
 /// Every post, or every page.
 fn plain<'a>(state: &'a SystemState, pages: bool) -> Vec<(&'a str, String, String)> {
     if pages {
-        state.pages.iter().map(|p| (p.slug.as_str(), p.title.clone(), p.url.clone())).collect()
+        state
+            .pages
+            .iter()
+            .map(|p| (p.slug.as_str(), p.title.clone(), p.url.clone()))
+            .collect()
     } else {
-        state.posts.iter().map(|p| (p.slug.as_str(), p.title.clone(), p.url.clone())).collect()
+        state
+            .posts
+            .iter()
+            .map(|p| (p.slug.as_str(), p.title.clone(), p.url.clone()))
+            .collect()
     }
 }
 
 /// The last segment of a path below a collection, which may be several deep.
-fn scoped(rest: &[&str], items: &[(&str, String, String)], collection: &'static str) -> Option<Content> {
+fn scoped(
+    rest: &[&str],
+    items: &[(&str, String, String)],
+    collection: &'static str,
+) -> Option<Content> {
     let slug = rest.last()?;
     let (_, title, url) = items.iter().find(|(s, _, _)| *s == *slug)?;
-    Some(Content { title: title.clone(), url: url.clone(), collection })
+    Some(Content {
+        title: title.clone(),
+        url: url.clone(),
+        collection,
+    })
 }
 
 fn from_slug(state: &SystemState, slug: &str, collection: &'static str) -> Option<Content> {
     if let Some(page) = state.pages.iter().find(|p| p.slug == slug) {
-        return Some(Content { title: page.title.clone(), url: page.url.clone(), collection });
+        return Some(Content {
+            title: page.title.clone(),
+            url: page.url.clone(),
+            collection,
+        });
     }
-    state.posts.iter().find(|p| p.slug == slug)
-        .map(|p| Content { title: p.title.clone(), url: p.url.clone(), collection })
+    state
+        .posts
+        .iter()
+        .find(|p| p.slug == slug)
+        .map(|p| Content {
+            title: p.title.clone(),
+            url: p.url.clone(),
+            collection,
+        })
 }
 
 /// The fetch URL for a post or page slug, or `None` if nothing matches.
@@ -267,14 +306,22 @@ mod tests {
         let state = SystemState::default();
         let contents = get_directory_contents(&state, "/").unwrap();
         for section in ["categories", "pages", "posts", "tags"] {
-            assert!(contents.contains(&section.to_string()), "{} missing from {:?}", section, contents);
+            assert!(
+                contents.contains(&section.to_string()),
+                "{} missing from {:?}",
+                section,
+                contents
+            );
         }
     }
 
     #[test]
     fn posts_lists_slugs() {
         let state = state_with_one_post();
-        assert_eq!(get_directory_contents(&state, "/posts").unwrap(), vec!["hello"]);
+        assert_eq!(
+            get_directory_contents(&state, "/posts").unwrap(),
+            vec!["hello"]
+        );
     }
 
     #[test]
@@ -290,8 +337,14 @@ mod tests {
     #[test]
     fn a_tag_directory_spans_posts_and_pages() {
         let state = state_with_one_post();
-        assert_eq!(get_directory_contents(&state, "/tags/wasm").unwrap(), vec!["hello"]);
-        assert_eq!(get_directory_contents(&state, "/tags/nope").unwrap(), Vec::<String>::new());
+        assert_eq!(
+            get_directory_contents(&state, "/tags/wasm").unwrap(),
+            vec!["hello"]
+        );
+        assert_eq!(
+            get_directory_contents(&state, "/tags/nope").unwrap(),
+            Vec::<String>::new()
+        );
     }
 
     #[test]
@@ -342,8 +395,14 @@ mod tests {
     #[test]
     fn content_url_resolves_across_pages_and_posts() {
         let state = state_with_one_post();
-        assert_eq!(content_url(&state, "bio").unwrap(), ("Bio".to_string(), "/bio/".to_string()));
-        assert_eq!(content_url(&state, "hello").unwrap(), ("Hello".to_string(), "/posts/hello/".to_string()));
+        assert_eq!(
+            content_url(&state, "bio").unwrap(),
+            ("Bio".to_string(), "/bio/".to_string())
+        );
+        assert_eq!(
+            content_url(&state, "hello").unwrap(),
+            ("Hello".to_string(), "/posts/hello/".to_string())
+        );
         assert!(content_url(&state, "missing").is_none());
     }
 }

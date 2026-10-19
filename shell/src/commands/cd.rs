@@ -12,7 +12,10 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> CdResult {
     let target = fs::resolve_path(&state.cwd, operand);
 
     if fs::is_dir(state, &target) {
-        return CdResult { message: String::new(), new_path: target };
+        return CdResult {
+            message: String::new(),
+            new_path: target,
+        };
     }
 
     // A path that exists but is a file is a different mistake from one that is
@@ -31,7 +34,10 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> CdResult {
         format!("cd: {}: No such file or directory", operand)
     };
 
-    CdResult { message, new_path: state.cwd.clone() }
+    CdResult {
+        message,
+        new_path: state.cwd.clone(),
+    }
 }
 
 #[cfg(test)]
@@ -57,7 +63,9 @@ mod tests {
     fn a_page_is_not_a_directory() {
         let state = SystemState::default();
         // The fixture has no pages, so this is the "missing" branch.
-        assert!(handle(&state, vec!["/nope"]).message.contains("No such file or directory"));
+        assert!(handle(&state, vec!["/nope"])
+            .message
+            .contains("No such file or directory"));
     }
 
     #[test]
@@ -66,6 +74,10 @@ mod tests {
         state.cwd = "/pages".to_string();
         let result = handle(&state, vec!["nope"]);
         assert!(result.message.contains("cd: nope:"), "{}", result.message);
-        assert!(!result.message.contains("/pages/nope"), "{}", result.message);
+        assert!(
+            !result.message.contains("/pages/nope"),
+            "{}",
+            result.message
+        );
     }
 }

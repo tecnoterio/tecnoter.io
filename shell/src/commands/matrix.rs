@@ -47,7 +47,8 @@ mod tests {
         for mode in MODES {
             assert!(
                 charset(mode).is_some_and(|c| !c.is_empty()),
-                "{} has no charset", mode
+                "{} has no charset",
+                mode
             );
         }
     }

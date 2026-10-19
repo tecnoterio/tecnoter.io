@@ -48,7 +48,16 @@ const fn cmd(
     flags: &'static [&'static str],
     max_operands: usize,
 ) -> Command {
-    Command { name, desc, usage, synopsis, description, aliases, flags, max_operands }
+    Command {
+        name,
+        desc,
+        usage,
+        synopsis,
+        description,
+        aliases,
+        flags,
+        max_operands,
+    }
 }
 
 /// Every command the shell dispatches, in the order `help` shows them.
@@ -175,8 +184,16 @@ pub fn check_args(name: &str, args: &[&str]) -> Option<String> {
                 format!("-{}", option)
             };
             return Some(match command.flags.first() {
-                Some(known) => format!("{}: unrecognized option '{}' (try '{}')", name, spelled, format!("-{}", known)),
-                None => format!("{}: unrecognized option '{}' (this command takes none)", name, spelled),
+                Some(known) => format!(
+                    "{}: unrecognized option '{}' (try '{}')",
+                    name,
+                    spelled,
+                    format!("-{}", known)
+                ),
+                None => format!(
+                    "{}: unrecognized option '{}' (this command takes none)",
+                    name, spelled
+                ),
             });
         }
     }
@@ -221,7 +238,11 @@ pub fn closest(input: &str) -> Option<&'static Command> {
                 continue;
             }
             // Prefer a prefix match, then the smallest edit distance.
-            let score = if name.starts_with(&input) { 0 } else { distance + 1 };
+            let score = if name.starts_with(&input) {
+                0
+            } else {
+                distance + 1
+            };
             if best.map_or(true, |(best_score, _)| score < best_score) {
                 best = Some((score, command));
             }
@@ -274,9 +295,21 @@ mod tests {
     #[test]
     fn every_command_has_text() {
         for command in COMMANDS {
-            assert!(!command.desc.is_empty(), "{} has no description", command.name);
-            assert!(!command.synopsis.is_empty(), "{} has no synopsis", command.name);
-            assert!(!command.description.is_empty(), "{} has no man text", command.name);
+            assert!(
+                !command.desc.is_empty(),
+                "{} has no description",
+                command.name
+            );
+            assert!(
+                !command.synopsis.is_empty(),
+                "{} has no synopsis",
+                command.name
+            );
+            assert!(
+                !command.description.is_empty(),
+                "{} has no man text",
+                command.name
+            );
         }
     }
 

@@ -207,7 +207,11 @@ mod tests {
     fn a_missing_path_names_what_was_typed() {
         let state = state_with_content();
         let out = handle(&state, vec!["/nope"]);
-        assert!(out.contains("ls: cannot access '/nope': No such file or directory"), "{}", out);
+        assert!(
+            out.contains("ls: cannot access '/nope': No such file or directory"),
+            "{}",
+            out
+        );
     }
 
     #[test]
@@ -241,7 +245,10 @@ mod tests {
         for line in listing.lines() {
             assert!(line.chars().count() <= 40, "line too long: {}", line);
         }
-        assert!(listing.lines().count() > 1, "40 entries should not fit on one line");
+        assert!(
+            listing.lines().count() > 1,
+            "40 entries should not fit on one line"
+        );
         // And nothing is lost on the way.
         assert_eq!(listing.split_whitespace().count(), entries.len());
     }
@@ -256,7 +263,10 @@ mod tests {
     fn a_narrow_terminal_still_lays_out() {
         // The width comes from the viewport and a container can briefly report
         // something absurd during a layout pass.
-        let entries: Vec<String> = ["alpha", "beta", "gamma"].iter().map(|s| s.to_string()).collect();
+        let entries: Vec<String> = ["alpha", "beta", "gamma"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
         let listing = wrap(&entries, 0);
         assert!(!listing.is_empty());
         for line in listing.lines() {

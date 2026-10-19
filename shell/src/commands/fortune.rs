@@ -9,7 +9,9 @@ pub fn handle(state: &SystemState) -> String {
     let fortune = rng::pick(state.fortunes.len())
         .and_then(|idx| state.fortunes.get(idx))
         .cloned()
-        .unwrap_or_else(|| Fortune { text: "Uplink silent.".to_string() });
+        .unwrap_or_else(|| Fortune {
+            text: "Uplink silent.".to_string(),
+        });
 
     format!("\nNODE WISDOM: {}", fortune.text)
 }

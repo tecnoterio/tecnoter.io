@@ -31,7 +31,11 @@ pub struct Completion {
 
 impl Completion {
     fn none() -> Self {
-        Self { action: "none", value: String::new(), items: Vec::new() }
+        Self {
+            action: "none",
+            value: String::new(),
+            items: Vec::new(),
+        }
     }
 }
 
@@ -240,7 +244,11 @@ pub fn complete(state: &SystemState, input: &str, tab_count: i32) -> Completion 
                 value: common,
                 items: Vec::new(),
             },
-            Choice::List(items) => Completion { action: "list", value: String::new(), items },
+            Choice::List(items) => Completion {
+                action: "list",
+                value: String::new(),
+                items,
+            },
         };
     }
 
@@ -254,7 +262,11 @@ pub fn complete(state: &SystemState, input: &str, tab_count: i32) -> Completion 
     match choose(&matches, tab_count, arg.tail.chars().count()) {
         Choice::None => Completion::none(),
         Choice::One(entry) => {
-            let trailing = if is_directory(state, &arg, &entry) { "/" } else { " " };
+            let trailing = if is_directory(state, &arg, &entry) {
+                "/"
+            } else {
+                " "
+            };
             Completion {
                 action: "insert",
                 value: format!("{}{}{}{}", arg.head, arg.dir, entry, trailing),
@@ -266,7 +278,11 @@ pub fn complete(state: &SystemState, input: &str, tab_count: i32) -> Completion 
             value: format!("{}{}{}", arg.head, arg.dir, common),
             items: Vec::new(),
         },
-        Choice::List(items) => Completion { action: "list", value: String::new(), items },
+        Choice::List(items) => Completion {
+            action: "list",
+            value: String::new(),
+            items,
+        },
     }
 }
 
@@ -354,7 +370,11 @@ mod tests {
     fn completion_offers_nothing_the_shell_cannot_run() {
         let routed: Vec<String> = crate::registry::all_names().map(str::to_string).collect();
         for name in command_names() {
-            assert!(routed.contains(&name.to_string()), "completer offers unknown command {}", name);
+            assert!(
+                routed.contains(&name.to_string()),
+                "completer offers unknown command {}",
+                name
+            );
         }
     }
 
@@ -491,7 +511,10 @@ mod tests {
         // exactly as typed — completion finishes the token under the cursor and
         // rewrites nothing the person did not ask it to.
         let state = state_with_one_post();
-        assert_eq!(complete(&state, "CAT /posts/hel", 0).value, "CAT /posts/hello ");
+        assert_eq!(
+            complete(&state, "CAT /posts/hel", 0).value,
+            "CAT /posts/hello "
+        );
     }
 
     #[test]

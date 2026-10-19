@@ -37,7 +37,10 @@ pub fn handle(args: Vec<&str>) -> String {
         None => {
             // Same hint as "command not found", because it is the same mistake.
             match registry::closest(topic) {
-                Some(command) => format!("No manual entry for {topic}. Did you mean '{}'?", command.name),
+                Some(command) => format!(
+                    "No manual entry for {topic}. Did you mean '{}'?",
+                    command.name
+                ),
                 None => format!("No manual entry for {topic}. Try 'help' for the list."),
             }
         }

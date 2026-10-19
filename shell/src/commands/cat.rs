@@ -1,5 +1,5 @@
-use serde::Deserialize;
 use crate::state::SystemState;
+use serde::Deserialize;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -23,7 +23,10 @@ pub struct CatResult {
 /// like it had worked.
 pub fn handle(state: &SystemState, args: Vec<&str>) -> CatResult {
     if args.is_empty() {
-        return CatResult { text: "cat: missing operand".to_string(), failed: true };
+        return CatResult {
+            text: "cat: missing operand".to_string(),
+            failed: true,
+        };
     }
 
     let mut out: Vec<String> = Vec::new();
@@ -43,11 +46,18 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> CatResult {
         }
     }
 
-    CatResult { text: out.join("\n"), failed: missing }
+    CatResult {
+        text: out.join("\n"),
+        failed: missing,
+    }
 }
 
 fn one(state: &SystemState, input_path: &str) -> Option<String> {
-    let leaf = input_path.split('/').filter(|s| !s.is_empty()).last().unwrap_or(input_path);
+    let leaf = input_path
+        .split('/')
+        .filter(|s| !s.is_empty())
+        .last()
+        .unwrap_or(input_path);
 
     // A file the visitor created with `edit` is stored locally rather than
     // fetched, so it is checked before the network path.
@@ -143,7 +153,11 @@ mod tests {
     fn a_file_that_is_not_there_is_reported_and_fails() {
         let result = handle(&state(), vec!["bio", "nope"]);
         assert!(result.failed, "a missing file must not report success");
-        assert!(result.text.contains("nope: No such file or directory"), "{}", result.text);
+        assert!(
+            result.text.contains("nope: No such file or directory"),
+            "{}",
+            result.text
+        );
         // And the one that was there is still printed.
         assert!(result.text.contains("Bio"), "{}", result.text);
     }

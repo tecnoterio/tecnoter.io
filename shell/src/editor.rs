@@ -44,9 +44,16 @@ impl Editor {
         let lines: Vec<String> = if body.is_empty() {
             Vec::new()
         } else {
-            body.trim_end_matches('\n').split('\n').map(str::to_string).collect()
+            body.trim_end_matches('\n')
+                .split('\n')
+                .map(str::to_string)
+                .collect()
         };
-        Self { name: name.to_string(), lines, dirty: false }
+        Self {
+            name: name.to_string(),
+            lines,
+            dirty: false,
+        }
     }
 
     pub fn body(&self) -> String {

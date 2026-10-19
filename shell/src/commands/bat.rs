@@ -9,8 +9,8 @@
 //! with `textContent`, so styling is the display's job and structure is this
 //! module's.
 
-use crate::WasmLine;
 use crate::state::SystemState;
+use crate::WasmLine;
 
 /// Fallback width for a caller that has not measured: the classic terminal
 /// size. In practice the display tells the shell how many columns it has, and
@@ -33,7 +33,11 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> (Vec<WasmLine>, String) {
     }
 
     let input_path = args[0];
-    let leaf = input_path.split('/').filter(|s| !s.is_empty()).last().unwrap_or(input_path);
+    let leaf = input_path
+        .split('/')
+        .filter(|s| !s.is_empty())
+        .last()
+        .unwrap_or(input_path);
 
     // A file the visitor wrote with `edit` is already text: render it directly
     // rather than looking for a Markdown source.
@@ -41,14 +45,22 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> (Vec<WasmLine>, String) {
         // The label goes first, like every other reading command. It used to be
         // appended after the content, so the page printed and then "bat: x"
         // underneath it like a footer.
-        let mut out = vec![crate::WasmLine { text: leaf.to_string(), line_type: "regular".to_string() }];
+        let mut out = vec![crate::WasmLine {
+            text: leaf.to_string(),
+            line_type: "regular".to_string(),
+        }];
         out.extend(render(&body, state.cols));
         return (out, String::new());
     }
 
     let (title, item_url) = match crate::fs::resolve_content(state, input_path) {
         Some(found) => (found.title, found.url),
-        None => return (vec![], format!("bat: {}: No such file or directory", input_path)),
+        None => {
+            return (
+                vec![],
+                format!("bat: {}: No such file or directory", input_path),
+            )
+        }
     };
     let _ = title;
 
@@ -71,7 +83,10 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> (Vec<WasmLine>, String) {
             if lines.is_empty() {
                 // A page that is front matter and nothing else. Rendering to
                 // total silence reads as a failure.
-                crate::ui::emit(&format!("{}: (this page has no content)", label), "bbs-footer");
+                crate::ui::emit(
+                    &format!("{}: (this page has no content)", label),
+                    "bbs-footer",
+                );
                 return;
             }
             for out in lines {
@@ -88,7 +103,10 @@ pub fn handle(state: &SystemState, args: Vec<&str>) -> (Vec<WasmLine>, String) {
 }
 
 pub fn line(text: impl Into<String>, line_type: &str) -> WasmLine {
-    WasmLine { text: text.into(), line_type: line_type.to_string() }
+    WasmLine {
+        text: text.into(),
+        line_type: line_type.to_string(),
+    }
 }
 
 /// Render Markdown into displayable lines, wrapped to `width`.
@@ -181,7 +199,12 @@ pub fn render(markdown: &str, width: usize) -> Vec<WasmLine> {
             // columns the nesting is worth. Adding two more on top indented
             // every nested item twice as far as it was written.
             out.push(line(
-                format!("{:indent$}{marker} {}", "", inline(body), indent = indent + 2),
+                format!(
+                    "{:indent$}{marker} {}",
+                    "",
+                    inline(body),
+                    indent = indent + 2
+                ),
                 "md-list",
             ));
             paragraph_open = false;
@@ -239,9 +262,11 @@ fn is_rule(text: &str) -> bool {
     let stripped: String = text.chars().filter(|c| !c.is_whitespace()).collect();
     // Characters. A byte count let a single wide character pass as a rule.
     stripped.chars().count() >= 3
-        && ["-", "*", "_"]
-            .iter()
-            .any(|c| stripped.chars().all(|ch| ch == c.to_string().chars().next().unwrap()))
+        && ["-", "*", "_"].iter().any(|c| {
+            stripped
+                .chars()
+                .all(|ch| ch == c.to_string().chars().next().unwrap())
+        })
 }
 
 fn list_item(text: &str) -> Option<(usize, &str)> {
@@ -419,7 +444,8 @@ fn wrap(text: &str, width: usize) -> Vec<String> {
     };
 
     for word in text.split_whitespace() {
-        let fits = line.chars().count() + if line.is_empty() { 0 } else { 1 } + word.chars().count();
+        let fits =
+            line.chars().count() + if line.is_empty() { 0 } else { 1 } + word.chars().count();
         if !line.is_empty() && fits > width {
             flush(&mut line, &mut out);
         }
@@ -457,7 +483,10 @@ mod tests {
     use super::*;
 
     fn types(md: &str) -> Vec<String> {
-        render(md, DEFAULT_WIDTH).into_iter().map(|l| l.line_type).collect()
+        render(md, DEFAULT_WIDTH)
+            .into_iter()
+            .map(|l| l.line_type)
+            .collect()
     }
 
     #[test]
@@ -486,7 +515,10 @@ mod tests {
     #[test]
     fn underscores_and_single_asterisks_also_lose_their_markers() {
         assert_eq!(render("*italic*", DEFAULT_WIDTH)[0].text, "italic");
-        assert_eq!(render("_underscored_", DEFAULT_WIDTH)[0].text, "underscored");
+        assert_eq!(
+            render("_underscored_", DEFAULT_WIDTH)[0].text,
+            "underscored"
+        );
     }
 
     #[test]
@@ -498,13 +530,19 @@ mod tests {
 
     #[test]
     fn inline_code_loses_its_backticks_but_keeps_its_contents() {
-        assert_eq!(render("use `cargo test` here", DEFAULT_WIDTH)[0].text, "use cargo test here");
+        assert_eq!(
+            render("use `cargo test` here", DEFAULT_WIDTH)[0].text,
+            "use cargo test here"
+        );
     }
 
     #[test]
     fn inline_code_contents_are_literal() {
         // The asterisks inside code are asterisks, not emphasis.
-        assert_eq!(render("`**not bold**`", DEFAULT_WIDTH)[0].text, "**not bold**");
+        assert_eq!(
+            render("`**not bold**`", DEFAULT_WIDTH)[0].text,
+            "**not bold**"
+        );
     }
 
     #[test]
@@ -522,7 +560,10 @@ mod tests {
 
     #[test]
     fn list_items_become_bullets() {
-        let out = render("- **Storage**: 50PB\n- **Cooling**: nitrogen", DEFAULT_WIDTH);
+        let out = render(
+            "- **Storage**: 50PB\n- **Cooling**: nitrogen",
+            DEFAULT_WIDTH,
+        );
         assert_eq!(out.len(), 2);
         assert!(out[0].text.contains('•'));
         assert!(out[0].text.contains("Storage: 50PB"));
@@ -589,7 +630,9 @@ going for a while longer than the line is wide, so it has to wrap";
                 assert!(
                     piece.text.chars().count() <= width,
                     "at width {}: {} columns in {:?}",
-                    width, piece.text.chars().count(), piece.text
+                    width,
+                    piece.text.chars().count(),
+                    piece.text
                 );
             }
         }
@@ -618,7 +661,11 @@ going for a while longer than the line is wide, so it has to wrap";
         let out = render(&long, DEFAULT_WIDTH);
         assert!(out.len() > 1, "should have wrapped");
         for piece in &out {
-            assert!(piece.text.chars().count() <= DEFAULT_WIDTH, "line too long: {}", piece.text.len());
+            assert!(
+                piece.text.chars().count() <= DEFAULT_WIDTH,
+                "line too long: {}",
+                piece.text.len()
+            );
         }
     }
 
@@ -629,10 +676,20 @@ going for a while longer than the line is wide, so it has to wrap";
         let out = render(&"x".repeat(200), DEFAULT_WIDTH);
         assert!(out.len() > 1, "should have been broken up");
         for piece in &out {
-            assert!(piece.text.chars().count() <= DEFAULT_WIDTH, "too long: {}", piece.text.len());
+            assert!(
+                piece.text.chars().count() <= DEFAULT_WIDTH,
+                "too long: {}",
+                piece.text.len()
+            );
         }
         // Broken, not truncated: every character survives.
-        assert_eq!(out.iter().map(|l| l.text.as_str()).collect::<String>().len(), 200);
+        assert_eq!(
+            out.iter()
+                .map(|l| l.text.as_str())
+                .collect::<String>()
+                .len(),
+            200
+        );
     }
 
     #[test]
@@ -652,7 +709,11 @@ going for a while longer than the line is wide, so it has to wrap";
                    - **Relay Array**: 1024 vacuum-sealed switches.\n\
                    - **Storage**: 50PB of mirrored holographic tape drives.";
         let out = render(md, DEFAULT_WIDTH);
-        let joined = out.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join("\n");
+        let joined = out
+            .iter()
+            .map(|l| l.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
         assert!(joined.contains("System Specifications"));
         assert!(joined.contains("• Relay Array: 1024"));
         assert!(!joined.contains("**"), "emphasis markers survived");
