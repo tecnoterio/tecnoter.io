@@ -16,12 +16,9 @@ extern "C" {
 
 /// Emit one already-rendered line to the display.
 ///
-/// Entities are decoded here rather than in `shell::process_input`, because
-/// this is the only door out: `cat` and `bat` render their bodies from a fetch
-/// callback, so decoding the return value alone left `&rsquo;` on screen in
-/// both front doors.
+/// The text arrives as characters: the converter decodes entities before the
+/// JSON is written, so nothing is decoded here.
 pub fn emit(text: &str, line_type: &str) {
-    let text = crate::text::decode_entities(text);
     #[cfg(target_arch = "wasm32")]
     print(&text, line_type);
 

@@ -1,21 +1,9 @@
 //! Turning the site's stored text into text a terminal can show.
 //!
-//! The generated JSON holds HTML *entities* rather than plain text: the
-//! converter emits `&rsquo;` and `&amp;` for apostrophes and ampersands. The
-//! browser used to decode them as a side effect of writing with `innerHTML`,
-//! which meant the `tt` terminal printed `&rsquo;` literally.
-//!
-//! This is a workaround for the producer, not the ideal. Text that needs
-//! decoding before it can be displayed is a standing source of bugs: the
-//! static site's own display (`fbui.js`) has the same `innerHTML` dependency.
-//! The right fix is upstream — have `scripts/zola/build-index-json.py` emit the
-//! characters themselves and regenerate the parity reference with
-//! `make accept-content`. Until then, decoding here keeps both front doors
-//! showing the same thing.
-//!
-//! So: decode here, once, and let the display write with `textContent`. That
-//! keeps the entities rendering correctly and closes the path by which a
-//! remote ANSI art file could inject markup.
+//! `decode_entities` is no longer on the way to the display. The converter
+//! (`scripts/zola/build-index-json.py`) decodes entities before it writes the
+//! JSON, so the shell gets characters. The function remains for the glyph
+//! sampler in `render/charset.rs`, which measures entities it is given.
 
 /// The entities the converter can actually produce, plus the escapes any
 /// well-formed HTML text may contain. Numeric references are handled too.

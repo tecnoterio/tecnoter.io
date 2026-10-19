@@ -52,10 +52,6 @@ fn one(state: &SystemState, input_path: &str) -> Option<String> {
     // A file the visitor created with `edit` is stored locally rather than
     // fetched, so it is checked before the network path.
     if let Some(body) = crate::storage::read(leaf) {
-        // Decoded here as well as in `ui::emit`: a stored file is returned as a
-        // value and never passes through the emit path, so `&rsquo;` rendered
-        // literally for a visitor's own note and correctly for a page.
-        let body = crate::text::decode_entities(&body);
         return Some(format!("{}\n{}", leaf, body.trim_end_matches('\n')));
     }
 
