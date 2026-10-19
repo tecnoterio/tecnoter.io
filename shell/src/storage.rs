@@ -47,59 +47,10 @@ pub fn validate(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-// ---------------------------------------------------------------- web
-
-#[cfg(target_arch = "wasm32")]
-mod web {
-    fn storage() -> Option<web_sys::Storage> {
-        web_sys::window()?.local_storage().ok().flatten()
-    }
-
-    pub fn list() -> Vec<String> {
-        let Some(storage) = storage() else {
-            return Vec::new();
-        };
-        let Ok(length) = storage.length() else {
-            return Vec::new();
-        };
-        let mut names = Vec::new();
-        for i in 0..length {
-            // localStorage.key returns null past the end, which the length
-            // above can still race with if another tab writes.
-            let Ok(Some(key)) = storage.key(i) else {
-                continue;
-            };
-            if let Some(name) = super::name_for(&key) {
-                names.push(name.to_string());
-            }
-        }
-        names.sort();
-        names
-    }
-
-    pub fn read(name: &str) -> Option<String> {
-        storage()?.get_item(&super::key_for(name)).ok().flatten()
-    }
-
-    pub fn write(name: &str, body: &str) -> Result<(), String> {
-        storage()
-            .ok_or_else(|| "localStorage is unavailable".to_string())?
-            .set_item(&super::key_for(name), body)
-            .map_err(|_| "localStorage is full or unavailable".to_string())
-    }
-
-    pub fn remove(name: &str) -> Result<(), String> {
-        storage()
-            .ok_or_else(|| "localStorage is unavailable".to_string())?
-            .remove_item(&super::key_for(name))
-            .map_err(|_| "could not remove from localStorage".to_string())
-    }
-}
-
 // ---------------------------------------------------------------- cli
 
 #[cfg(not(target_arch = "wasm32"))]
-mod cli {
+pub(crate) mod cli {
     use std::path::PathBuf;
     use std::sync::OnceLock;
 
@@ -146,11 +97,25 @@ mod cli {
     }
 }
 
-#[cfg(target_arch = "wasm32")]
-pub use web::{list, read, remove, write};
-
 #[cfg(not(target_arch = "wasm32"))]
-pub use cli::{list, read, remove, set_dir, write};
+pub use cli::set_dir;
+
+/// The names of the visitor's files, sorted.
+pub fn list() -> Vec<String> {
+    crate::host::host().store_list()
+}
+
+pub fn read(name: &str) -> Option<String> {
+    crate::host::host().store_read(name)
+}
+
+pub fn write(name: &str, body: &str) -> Result<(), String> {
+    crate::host::host().store_write(name, body)
+}
+
+pub fn remove(name: &str) -> Result<(), String> {
+    crate::host::host().store_remove(name)
+}
 
 /// Point the command-line store at a directory that does not exist, so a test
 /// sees an empty store.
@@ -161,15 +126,10 @@ pub use cli::{list, read, remove, set_dir, write};
 /// code. Set once per test binary, because the directory is a `OnceLock`.
 #[cfg(test)]
 pub fn use_empty_store() {
-    // Only the command-line build has a directory to point somewhere. Under
-    // wasm the store is the browser's, which a test cannot clear and does not
-    // need to: nothing writes to it unless a test asks it to.
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let path = std::env::temp_dir().join("tecnoter-tests-empty-store");
-        let _ = std::fs::remove_dir_all(&path);
-        cli::set_dir(path);
-    }
+    // Tests run on the command line, where the store is a directory.
+    let path = std::env::temp_dir().join("tecnoter-tests-empty-store");
+    let _ = std::fs::remove_dir_all(&path);
+    cli::set_dir(path);
 }
 
 #[cfg(test)]

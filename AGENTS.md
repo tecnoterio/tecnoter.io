@@ -11,8 +11,10 @@ site is built by Zola.
 ```
 ├── content/            # Markdown. The single source of truth
 ├── data/               # fortunes.toml, site_content.toml
-├── shell/         # the shell, in Rust. Becomes WASM for the browser,
-│                      # and a native binary for the terminal
+├── shell/         # the kernel, in Rust: the command interpreter.
+│                      # A native library, and the `tt` binary
+├── web/           # the browser front door, in Rust: the WASM exports and
+│                      # the browser host. Depends on shell/
 ├── templates/          # Zola / Tera templates
 ├── static/             # js, css, fonts. WASM is built into static/js/wasm
 ├── scripts/zola/       # index.json generation + parity check
@@ -36,32 +38,46 @@ make test           # Rust unit tests, the kernel in a browser, the display in a
 
 ## Two front doors, one kernel
 
-`shell` is a library. The browser reaches it through the `#[wasm_bindgen]`
-exports in `lib.rs`; your terminal reaches the same modules through
-`src/bin/tt.rs`. `make shell` runs it, or `tt "ls -l /pages"` for one command.
+`shell` is the kernel, a library with no browser dependency. `web` is the browser
+front door: it depends on `shell` and exports its entry points to JavaScript with
+`#[wasm_bindgen]`. Your terminal reaches the kernel directly through
+`shell/src/bin/tt.rs`. `make shell` runs it, or `tt "ls -l /posts"` for one
+command, from the repository root.
 
-The binary is deliberately thin — it loads `public/index.json`, calls
+The binary is deliberately thin: it loads `public/index.json`, calls
 `shell::process_input`, prints what comes back. A behaviour that exists only in
 `tt` is a behaviour the site does not have, which is the whole reason for
 running it.
 
-What keeps both working is that the kernel never touches the browser directly.
-Five seams, all in their own module, and nothing else in the crate may reach
-past them:
+What keeps both working is that the kernel never touches the browser or the
+operating system directly. Everything it needs from its surroundings comes
+through one trait, `Host` in `shell/src/host.rs`:
 
-| Module | Web | Command line |
+| Method | Browser (`web/src/lib.rs`) | Command line (`shell/src/host.rs`) |
 |---|---|---|
-| `rng.rs` | `Math.random` | seeded xorshift from the clock |
-| `clock.rs` | `js_sys::Date` | civil-from-days, formatted in UTC |
-| `ui.rs` | `window.terminalUI.print` | stdout |
-| `http.rs` | `fetch` | reads the built site from disk |
-| `storage.rs` | `localStorage` | `.tt-files/` |
+| `random` | `Math.random` | seeded xorshift from the clock |
+| `now_string`, `date_string` | `js_sys::Date` | civil-from-days, in UTC |
+| `store_*` | `localStorage` | `.tt-files/` |
+| `get_text` | `fetch` | reads the built site from disk |
+| `print`, `debug` | `window.terminalUI.print`, console | stdout, `TECNOTER_DEBUG` |
 
-`ui::emit` is also where HTML entities are decoded. The converter in
-`scripts/zola/build-index-json.py` now decodes entities once, so the generated
-JSON carries real characters. That makes the decode in `ui::emit` a second pass:
-it is redundant for the content and lossy for text that really contains `&amp;`.
-Removing it is the follow-up. Until then, do not add a third one.
+The web front door installs its host at module start (and again in each export,
+since a test harness does not always run the start function). Until a host is
+installed the kernel uses a fallback: the operating system's on the command line,
+an inert one in the browser. The kernel's free functions (`rng::random`,
+`clock::now_string`, `storage::read`, `http::get_text`, `ui::emit`) keep their
+signatures and delegate to the host, so the rest of the kernel does not know it
+is there.
+
+`ui::emit` no longer decodes entities: the converter does that before the JSON
+is written, so the text is already characters.
+
+The output the kernel produces never includes markup, and a line that needs the
+browser to do something (open a URL) is a typed line, not text: `social` returns
+`Outcome::Open` and the shell emits an `openUrl` line the browser opens.
+
+Cargo reads release profiles only from the root package, so the browser build's
+profile is in `web/Cargo.toml`, not in `shell/Cargo.toml`.
 
 ## The command table
 

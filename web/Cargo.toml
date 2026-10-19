@@ -1,0 +1,40 @@
+[package]
+name = "tecnoter-web"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# The kernel without its command-line binary: the browser build does not need
+# `tt`, and its native-only file seams are not wanted here.
+[dependencies]
+tecnoter-shell = { path = "../shell", default-features = false }
+serde = { version = "1.0", features = ["derive"] }
+serde-wasm-bindgen = "0.6"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+
+[dependencies.web-sys]
+version = "0.3"
+features = [
+  'Window',
+  'Response',
+  'Request',
+  'RequestInit',
+  'RequestMode',
+  'Storage',
+  'console'
+]
+
+[dev-dependencies]
+wasm-bindgen-test = "0.3"
+
+# The release profile for the browser build. Cargo only reads profiles from the
+# root package it is building, so this has to live here rather than in
+# ../shell, where the command-line binary's profile is.
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1

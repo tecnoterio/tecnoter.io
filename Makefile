@@ -52,7 +52,7 @@ build: build-wasm
 # their change. CI has it, so the shipped artefact is always the smaller one.
 WASM_SRC = static/js/wasm/tecnoter_shell_bg.wasm
 build-wasm:
-	cd shell && wasm-pack build --target web --no-default-features --out-dir ../static/js/wasm
+	cd web && wasm-pack build --target web --out-dir ../static/js/wasm --out-name tecnoter_shell
 	@if command -v wasm-opt >/dev/null 2>&1; then \
 	  wasm-opt -Oz --enable-bulk-memory --enable-nontrapping-float-to-int \
 	    $(WASM_SRC) -o $(WASM_SRC).opt && mv $(WASM_SRC).opt $(WASM_SRC); \
@@ -95,7 +95,7 @@ serve:
 # loop look broken.
 dev: build-content
 	(trap 'kill 0' SIGINT; \
-	 cargo watch -C shell -s "wasm-pack build --target web --out-dir ../static/js/wasm" & \
+	 cargo watch -C web -w ../shell/src -s "wasm-pack build --target web --out-dir ../static/js/wasm --out-name tecnoter_shell" & \
 	 (zola serve --port 1111) & \
 	 wait)
 
@@ -126,6 +126,7 @@ test-rust: lint
 # it is left out here until those fixtures are rewritten.
 lint:
 	cd shell && cargo fmt --check && cargo clippy --no-default-features --lib -- -D warnings
+	cd web && cargo fmt --check
 
 # The kernel's browser half, in Rust. This is where "the state survived the
 # round trip through JavaScript" is actually checked, so it runs the module in
@@ -137,7 +138,7 @@ lint:
 CHROMEDRIVER ?= $(shell command -v chromedriver 2>/dev/null)
 test-browser:
 	@if command -v chromedriver >/dev/null 2>&1 || [ -n "$(CHROMEDRIVER)" ]; then \
-	  cd shell && CHROMEDRIVER=$${CHROMEDRIVER:-$(CHROMEDRIVER)} wasm-pack test --headless --chrome -- --no-default-features; \
+	  cd web && CHROMEDRIVER=$${CHROMEDRIVER:-$(CHROMEDRIVER)} wasm-pack test --headless --chrome; \
 	else \
 	  echo "skipped: the browser tests need chromedriver"; \
 	  echo "  install it, or set CHROMEDRIVER=/path/to/chromedriver"; \

@@ -1,0 +1,286 @@
+//! The browser's front door to the shell kernel.
+//!
+//! `tecnoter-shell` decides what happens. This crate answers the questions the
+//! kernel cannot answer for itself, using the browser: randomness, the time,
+//! the visitor's saved files, `fetch`, and the terminal display. It installs
+//! that answer once, when the module starts, and exports the kernel's entry
+//! points to JavaScript.
+//!
+//! Nothing here decides anything. If a line of this file has an opinion about
+//! a command, it belongs in the kernel.
+
+use serde_wasm_bindgen::{from_value, to_value};
+use tecnoter_shell::host::{self, Host};
+use tecnoter_shell::render::{charset, screen_api};
+use tecnoter_shell::state::SystemState;
+use tecnoter_shell::{completer, shell, storage, WasmResponse};
+use wasm_bindgen::prelude::*;
+use wasm_bindgen_futures::JsFuture;
+use web_sys::{Request, RequestInit, RequestMode, Response};
+
+/// The browser host. A unit struct: everything it needs is in the browser.
+struct Web;
+
+static WEB: Web = Web;
+
+/// Runs when the module is instantiated. Installing is idempotent, and the
+/// exports install it again: a test harness does not always run this function,
+/// and the kernel must never fall back to the inert host by accident.
+#[wasm_bindgen(start)]
+pub fn start() {
+    host::install(&WEB);
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = ["window", "terminalUI"])]
+    fn print(text: &str, line_type: &str);
+}
+
+fn local_storage() -> Option<web_sys::Storage> {
+    web_sys::window()?.local_storage().ok().flatten()
+}
+
+impl Host for Web {
+    fn random(&self) -> f64 {
+        js_sys::Math::random()
+    }
+
+    fn now_string(&self) -> String {
+        js_sys::Date::new_0()
+            .to_string()
+            .as_string()
+            .unwrap_or_default()
+    }
+
+    fn date_string(&self) -> String {
+        js_sys::Date::new_0()
+            .to_date_string()
+            .as_string()
+            .unwrap_or_default()
+    }
+
+    fn store_list(&self) -> Vec<String> {
+        let Some(storage) = local_storage() else {
+            return Vec::new();
+        };
+        let Ok(length) = storage.length() else {
+            return Vec::new();
+        };
+        let mut names = Vec::new();
+        for i in 0..length {
+            // localStorage.key returns null past the end, which the length
+            // above can still race with if another tab writes.
+            let Ok(Some(key)) = storage.key(i) else {
+                continue;
+            };
+            if let Some(name) = storage::name_for(&key) {
+                names.push(name.to_string());
+            }
+        }
+        names.sort();
+        names
+    }
+
+    fn store_read(&self, name: &str) -> Option<String> {
+        local_storage()?
+            .get_item(&storage::key_for(name))
+            .ok()
+            .flatten()
+    }
+
+    fn store_write(&self, name: &str, body: &str) -> Result<(), String> {
+        local_storage()
+            .ok_or_else(|| "localStorage is unavailable".to_string())?
+            .set_item(&storage::key_for(name), body)
+            .map_err(|_| "localStorage is full or unavailable".to_string())
+    }
+
+    fn store_remove(&self, name: &str) -> Result<(), String> {
+        local_storage()
+            .ok_or_else(|| "localStorage is unavailable".to_string())?
+            .remove_item(&storage::key_for(name))
+            .map_err(|_| "could not remove from localStorage".to_string())
+    }
+
+    fn get_text(
+        &self,
+        url: String,
+        on_ok: Box<dyn FnOnce(String) + Send>,
+        on_err: Box<dyn FnOnce(String) + Send>,
+    ) {
+        // Always late: the callbacks run on a later turn of the event loop, after
+        // the caller has returned, as the kernel's contract requires.
+        wasm_bindgen_futures::spawn_local(async move {
+            let opts = RequestInit::new();
+            opts.set_method("GET");
+            opts.set_mode(RequestMode::Cors);
+
+            let request = match Request::new_with_str_and_init(&url, &opts) {
+                Ok(r) => r,
+                Err(_) => {
+                    on_err("invalid request sequence".to_string());
+                    return;
+                }
+            };
+
+            let window = match web_sys::window() {
+                Some(w) => w,
+                None => {
+                    on_err("no window available".to_string());
+                    return;
+                }
+            };
+
+            let resp_value = match JsFuture::from(window.fetch_with_request(&request)).await {
+                Ok(v) => v,
+                Err(_) => {
+                    on_err("network error (CORS?)".to_string());
+                    return;
+                }
+            };
+
+            let resp: Response = match resp_value.dyn_into() {
+                Ok(r) => r,
+                Err(_) => {
+                    on_err("malformed response".to_string());
+                    return;
+                }
+            };
+
+            if !resp.ok() {
+                // The URL belongs in the message. "error 404" on its own is
+                // unactionable: there is no way to tell which fetch failed.
+                on_err(format!("{}: error {}", url, resp.status()));
+                return;
+            }
+
+            let text = match resp.text() {
+                Ok(promise) => match JsFuture::from(promise).await {
+                    Ok(v) => v.as_string().unwrap_or_default(),
+                    Err(_) => {
+                        on_err("failed to read response body".to_string());
+                        return;
+                    }
+                },
+                Err(_) => {
+                    on_err("failed to read response body".to_string());
+                    return;
+                }
+            };
+
+            on_ok(text);
+        });
+    }
+
+    fn print(&self, text: &str, line_type: &str) {
+        print(text, line_type);
+    }
+
+    fn debug(&self, message: &str) {
+        web_sys::console::log_1(&message.into());
+    }
+}
+
+fn read_state(js_state: &JsValue) -> SystemState {
+    host::install(&WEB);
+    match from_value(js_state.clone()) {
+        Ok(s) => s,
+        Err(e) => {
+            web_sys::console::error_1(
+                &format!("WASM: Critical state deserialization failure: {}", e).into(),
+            );
+            SystemState::default()
+        }
+    }
+}
+
+#[wasm_bindgen]
+pub fn process_input(js_state: JsValue, input: &str) -> JsValue {
+    host::install(&WEB);
+    let state = read_state(&js_state);
+    let result = shell::process_input(state, input);
+
+    let response = WasmResponse {
+        lines: result.lines,
+        state: result.next_state,
+        handled: result.handled,
+    };
+
+    to_value(&response).unwrap()
+}
+
+/// The inline completion shown next to the cursor while typing.
+#[wasm_bindgen]
+pub fn suggest(js_state: JsValue, input: &str) -> String {
+    let state = read_state(&js_state);
+    completer::suggest(&state, input)
+}
+
+/// Resolve a Tab press.
+#[wasm_bindgen]
+pub fn complete(js_state: JsValue, input: &str, tab_count: i32) -> JsValue {
+    let state = read_state(&js_state);
+    to_value(&completer::complete(&state, input, tab_count)).unwrap()
+}
+
+// The canvas renderer's front door. Separate from the shell's: the screen is a
+// presentation concern and stays out of `SystemState`, which is serialized on
+// every keystroke and far too small for a cell grid.
+
+#[wasm_bindgen]
+pub fn screen_new(cols: u32, rows: u32) {
+    screen_api::screen_new(cols, rows);
+}
+
+#[wasm_bindgen]
+pub fn screen_resize(cols: u32, rows: u32) {
+    screen_api::screen_resize(cols, rows);
+}
+
+#[wasm_bindgen]
+pub fn screen_write(text: &str) {
+    screen_api::screen_write(text);
+}
+
+#[wasm_bindgen]
+pub fn screen_size() -> Vec<u32> {
+    screen_api::screen_size()
+}
+
+#[wasm_bindgen]
+pub fn screen_cursor() -> Vec<u32> {
+    screen_api::screen_cursor()
+}
+
+#[wasm_bindgen]
+pub fn screen_cells() -> Vec<f32> {
+    screen_api::screen_cells()
+}
+
+#[wasm_bindgen]
+pub fn screen_text() -> String {
+    screen_api::screen_text()
+}
+
+/// The characters the terminal can display, so the renderer's glyph atlas and
+/// the shipped font are both built from the shell's own list rather than
+/// hand-written ones that drift.
+#[wasm_bindgen]
+pub fn terminal_charset() -> Vec<String> {
+    charset::terminal_charset()
+        .into_iter()
+        .map(|c| c.to_string())
+        .collect()
+}
+
+/// Content characters the terminal draws as a different glyph, as
+/// "from\tto" pairs. A canvas has no access to the browser's emoji font, so a
+/// telephone and a briefcase become icons rather than disappearing.
+#[wasm_bindgen]
+pub fn glyph_substitutions() -> Vec<String> {
+    charset::substituted()
+        .into_iter()
+        .map(|(from, to)| format!("{}\t{}", from, to))
+        .collect()
+}

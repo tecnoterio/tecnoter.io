@@ -94,7 +94,7 @@ Each phase leaves the site published and working; none requires rewriting everyt
 
 ### Phase 2: the core owns the state
 
-- [ ] Split `tecnoter-core` and `tecnoter-web`
+- [x] Split `tecnoter-core` and `tecnoter-web`. The core is `shell/` (`tecnoter-shell`) with no browser dependency; `web/` (`tecnoter-web`) holds the browser host and the WASM exports. The kernel reaches its surroundings through a `Host` trait
 - [ ] Exported `Kernel` object; `process_input` takes only the line
 - [ ] Single command registry (name, help, `man`, completion)
 - [x] `enum` for login and BBS states (`LoginState`, same wire names)

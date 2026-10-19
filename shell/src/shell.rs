@@ -19,17 +19,17 @@ pub struct ProcessResult {
     pub status: Option<u8>,
 }
 
-/// The outcome of a command that could not be known when it was dispatched.
-///
-/// `cat`, `bat`, `curl` and `ansi` return before their fetch resolves, so at the
-/// moment they run there is no failure to report. The callback records the
-/// outcome here and the next command picks it up, which is close enough to a
-/// real shell to be useful: the fetch resolves in milliseconds, long before the
-/// next line is typed, so `curl <bad>; echo $?` shows the failure rather than a
-/// success that did not happen.
-///
-/// The alternative is a status that is always zero for the four commands that
-/// are most likely to fail, which is what this replaces.
+// The outcome of a command that could not be known when it was dispatched.
+//
+// `cat`, `bat`, `curl` and `ansi` return before their fetch resolves, so at the
+// moment they run there is no failure to report. The callback records the
+// outcome here and the next command picks it up, which is close enough to a
+// real shell to be useful: the fetch resolves in milliseconds, long before the
+// next line is typed, so `curl <bad>; echo $?` shows the failure rather than a
+// success that did not happen.
+//
+// The alternative is a status that is always zero for the four commands that
+// are most likely to fail, which is what this replaces.
 #[cfg(target_arch = "wasm32")]
 thread_local! {
     static DEFERRED: std::cell::Cell<Option<u8>> = const { std::cell::Cell::new(None) };

@@ -1,17 +1,17 @@
 //! Randomness, and only randomness.
 //!
-//! The browser build gets its entropy from `Math.random`. The CLI build cannot:
-//! `js_sys` compiles everywhere but does nothing off the web, so a `fortune`
-//! picked on the terminal would panic rather than pick one. A small seeded
-//! generator keeps the shell's commands working in both places.
+//! The browser host asks `Math.random`. The command line cannot ask anything
+//! of the browser, so `Native` uses a small seeded generator. Either way a
+//! `fortune` picks one.
 
-#[cfg(target_arch = "wasm32")]
+/// A number in [0, 1), from whichever host is running the kernel.
 pub fn random() -> f64 {
-    js_sys::Math::random()
+    crate::host::host().random()
 }
 
+/// The command line's generator: xorshift64*, seeded from the clock on first use.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn random() -> f64 {
+pub(crate) fn native_random() -> f64 {
     use std::cell::Cell;
     use std::time::{SystemTime, UNIX_EPOCH};
 

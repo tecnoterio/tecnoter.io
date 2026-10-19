@@ -1,20 +1,22 @@
 //! The clock.
 //!
-//! `js_sys::Date` is the browser's; off the web it is inert, so the CLI needs
-//! its own formatting. Written out rather than pulled in as a dependency: this
-//! is the only place in the kernel that needs a calendar, and a date-time crate
-//! would be a large dependency for `date` and `uptime`.
+//! The clock. The browser host asks `Date`; the command line formats the
+//! operating system's time itself. Written out rather than pulled in as a
+//! dependency: this is the only place in the kernel that needs a calendar, and
+//! a date-time crate would be a large dependency for `date` and `uptime`.
 
-#[cfg(target_arch = "wasm32")]
+/// The full timestamp, as `motd` and `uptime` show it.
 pub fn now_string() -> String {
-    js_sys::Date::new_0()
-        .to_string()
-        .as_string()
-        .unwrap_or_default()
+    crate::host::host().now_string()
+}
+
+/// The command line's short form, "Thu Oct 01 2026".
+pub fn date_string() -> String {
+    crate::host::host().date_string()
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub fn now_string() -> String {
+pub(crate) fn native_now_string() -> String {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     let secs = SystemTime::now()
@@ -24,22 +26,9 @@ pub fn now_string() -> String {
     format_epoch(secs)
 }
 
-/// The short form: "Thu Oct 01 2026".
-///
-/// The two front doors used to set this field themselves — the browser with
-/// `toDateString`, the command line with the full timestamp — so `motd` and
-/// `stats` reported a different shape of the same moment depending on where you
-/// ran them. The clock owns it now.
-#[cfg(target_arch = "wasm32")]
-pub fn date_string() -> String {
-    js_sys::Date::new_0()
-        .to_date_string()
-        .as_string()
-        .unwrap_or_default()
-}
-
+/// The command line's short form, "Thu Oct 01 2026".
 #[cfg(not(target_arch = "wasm32"))]
-pub fn date_string() -> String {
+pub(crate) fn native_date_string() -> String {
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
@@ -47,7 +36,6 @@ pub fn date_string() -> String {
     date_string_from_epoch(secs)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 pub fn date_string_from_epoch(secs: i64) -> String {
     let days = secs.div_euclid(86_400);
     let (year, month, day) = civil_from_days(days);
@@ -61,7 +49,6 @@ pub fn date_string_from_epoch(secs: i64) -> String {
     )
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 const WEEKDAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
 
 /// The abbreviated month names, shared with `ls` rather than duplicated: two
@@ -78,7 +65,6 @@ pub fn month_abbr(number: usize) -> &'static str {
 /// Format seconds since the Unix epoch the way `Date.toString` does.
 ///
 /// "Wed Oct 01 2026 19:30:00 GMT+0000 (Coordinated Universal Time)"
-#[cfg(not(target_arch = "wasm32"))]
 pub fn format_epoch(secs: i64) -> String {
     let days = secs.div_euclid(86_400);
     let rem = secs.rem_euclid(86_400);
@@ -106,7 +92,6 @@ pub fn format_epoch(secs: i64) -> String {
 /// conversion in a few integer operations and needs no lookup tables. Days are
 /// counted from 1970-01-01, and the era is chosen so the arithmetic stays exact
 /// for negative days, which is what pre-1970 timestamps produce.
-#[cfg(not(target_arch = "wasm32"))]
 pub fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let z = days + 719_468;
     let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
@@ -120,7 +105,7 @@ pub fn civil_from_days(days: i64) -> (i64, u32, u32) {
     (if m <= 2 { y + 1 } else { y }, m, d)
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
 mod tests {
     use super::*;
 

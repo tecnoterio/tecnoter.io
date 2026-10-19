@@ -22,7 +22,6 @@ thread_local! {
 /// derives them from the instance id, which is cheaper than uploading them.
 pub const FLOATS_PER_CELL: usize = 8;
 
-#[cfg(target_arch = "wasm32")]
 fn with_screen<F, R>(f: F) -> R
 where
     F: FnOnce(&mut Screen) -> R,
@@ -42,8 +41,6 @@ where
 }
 
 /// Create or replace the screen at a given shape.
-#[cfg(target_arch = "wasm32")]
-#[wasm_bindgen::prelude::wasm_bindgen]
 pub fn screen_new(cols: u32, rows: u32) {
     SCREEN.with(|cell| {
         *cell.borrow_mut() = Some(Screen::new(cols as usize, rows as usize));
@@ -52,15 +49,11 @@ pub fn screen_new(cols: u32, rows: u32) {
 
 /// Resize, re-wrapping. This is the adaptive path: the display measures the
 /// viewport and asks for a shape that fits.
-#[cfg(target_arch = "wasm32")]
-#[wasm_bindgen::prelude::wasm_bindgen]
 pub fn screen_resize(cols: u32, rows: u32) {
     with_screen(|screen| screen.resize(cols as usize, rows as usize));
 }
 
 /// Append text to the screen.
-#[cfg(target_arch = "wasm32")]
-#[wasm_bindgen::prelude::wasm_bindgen]
 pub fn screen_write(text: &str) {
     with_screen(|screen| {
         screen.write(text);
@@ -69,23 +62,17 @@ pub fn screen_write(text: &str) {
 
 /// The screen's dimensions, as `[cols, rows]`, so the display can size the
 /// canvas to match rather than guessing.
-#[cfg(target_arch = "wasm32")]
-#[wasm_bindgen::prelude::wasm_bindgen]
 pub fn screen_size() -> Vec<u32> {
     with_screen(|screen| vec![screen.cols as u32, screen.rows as u32])
 }
 
 /// The cursor position, so the display can draw a block cursor.
-#[cfg(target_arch = "wasm32")]
-#[wasm_bindgen::prelude::wasm_bindgen]
 pub fn screen_cursor() -> Vec<u32> {
     with_screen(|screen| vec![screen.cursor.col as u32, screen.cursor.row as u32])
 }
 
 /// The packed grid for the renderer: `FLOATS_PER_CELL` floats per cell, in
 /// reading order.
-#[cfg(target_arch = "wasm32")]
-#[wasm_bindgen::prelude::wasm_bindgen]
 pub fn screen_cells() -> Vec<f32> {
     with_screen(|screen| {
         let mut out = Vec::with_capacity(screen.cols * screen.rows * FLOATS_PER_CELL);
@@ -107,8 +94,6 @@ pub fn screen_cells() -> Vec<f32> {
 
 /// The screen as text, for the selectable mirror. This is the accessibility
 /// answer: the pixels are not text, so the text is also in the page.
-#[cfg(target_arch = "wasm32")]
-#[wasm_bindgen::prelude::wasm_bindgen]
 pub fn screen_text() -> String {
     with_screen(|screen| screen.plain_text())
 }
