@@ -453,6 +453,22 @@ test('display', { concurrency: false }, async (t) => {
       assert.ok(result.declared.includes('TecnoterMono'), result.declared);
     });
 
+    await t.test('HUB post links point at the post, not at javascript:', async () => {
+      // They used to be javascript:void(0) links that a click handler rescued.
+      // Now each one is a real link, and a script-off visitor can follow it.
+      // Checks both the server-rendered links, which a visitor without script
+      // sees, and the ones the script draws.
+      const result = await onPage('/', async () => {
+        const fbui = await import('/js/fbui.js');
+        fbui.populateHubPosts();
+        return [...document.querySelectorAll('.hub-post-link')].map((a) => a.getAttribute('href'));
+      });
+      assert.ok(result.length > 0, 'no HUB post links were rendered');
+      for (const href of result) {
+        assert.match(href, /^(\/[^\s]*)?\/posts\/[^/]+\/$/, `not a post URL: ${href}`);
+      }
+    });
+
     await t.test('the display font is local and actually loads', async () => {
       // It was linked from Google Fonts in all seven templates, which made a
       // third-party render-blocking request on every page and left the search

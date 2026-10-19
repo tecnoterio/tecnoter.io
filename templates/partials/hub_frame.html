@@ -48,7 +48,7 @@
               {% set posts_section = get_section(path="posts/_index.md") %}{% for post in posts_section.pages %}
                 <div class="hub-post-item">
                   <span class="hub-post-date">[{{ post.date | date(format="%Y-%m-%d") }}]</span>
-                  <a href="{{ post.relative_path | safe }}" class="hub-post-link">{{ post.title }}</a>
+                  <a href="{{ base }}{{ post.path }}" class="hub-post-link">{{ post.title }}</a>
                 </div>
               {% endfor %}
            </div>
@@ -68,7 +68,7 @@
               {% set posts_section = get_section(path="posts/_index.md") %}{% for post in posts_section.pages %}
                 <div class="hub-post-item">
                   <span class="hub-post-date">[{{ post.date | date(format="%Y-%m-%d") }}]</span>
-                  <a href="{{ post.relative_path | safe }}" class="hub-post-link">{{ post.title }}</a>
+                  <a href="{{ base }}{{ post.path }}" class="hub-post-link">{{ post.title }}</a>
                 </div>
               {% endfor %}
            </div>
