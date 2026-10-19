@@ -26,10 +26,34 @@ impl Default for Kernel {
 }
 
 impl Kernel {
+    /// A kernel with the state a first visit starts from, and the history the
+    /// visitor left last time if the host has one.
     pub fn new() -> Self {
-        Self {
-            state: SystemState::default(),
+        let mut state = SystemState::default();
+        state.history = crate::host::host()
+            .setting_read("history")
+            .and_then(|saved| serde_json::from_str::<Vec<String>>(&saved).ok())
+            .unwrap_or_else(|| {
+                crate::state::DEFAULT_HISTORY
+                    .iter()
+                    .map(|line| line.to_string())
+                    .collect()
+            });
+        Self { state }
+    }
+
+    /// Load the site's content from its `index.json`, the text the browser
+    /// fetched. The posts, pages, socials, fortunes and system information come
+    /// from it; anything else in the object is ignored.
+    pub fn load_index(&mut self, json: &str) -> Result<(), String> {
+        let index: serde_json::Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
+        let mut content = serde_json::Map::new();
+        for key in ["posts", "pages", "socials", "fortunes", "systemInfo"] {
+            if let Some(value) = index.get(key) {
+                content.insert(key.to_string(), value.clone());
+            }
         }
+        self.patch(serde_json::Value::Object(content))
     }
 
     pub fn state(&self) -> &SystemState {
@@ -78,6 +102,33 @@ mod tests {
         let mut kernel = Kernel::new();
         kernel.process("cd /pages");
         assert_eq!(kernel.state().cwd, "/pages");
+    }
+
+    #[test]
+    fn a_first_visit_starts_with_the_default_history() {
+        assert_eq!(
+            Kernel::new().state().history.len(),
+            crate::state::DEFAULT_HISTORY.len()
+        );
+    }
+
+    #[test]
+    fn load_index_takes_the_content_and_ignores_the_rest() {
+        let mut kernel = Kernel::new();
+        kernel
+            .load_index(
+                r#"{"posts":[{"slug":"a","title":"A","url":"/posts/a/","date":"2026-01-01"}],
+                    "pages":[],"socials":[],"fortunes":[],"systemInfo":{"nodeName":"x"},
+                    "tabCount":9}"#,
+            )
+            .unwrap();
+        assert_eq!(kernel.state().posts.len(), 1);
+        assert_eq!(kernel.state().system_info.node_name, "x");
+    }
+
+    #[test]
+    fn load_index_refuses_text_that_is_not_json() {
+        assert!(Kernel::new().load_index("<html>").is_err());
     }
 
     #[test]

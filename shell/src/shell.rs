@@ -1,5 +1,6 @@
 use crate::bbs;
 use crate::commands;
+use crate::instruction::Instruction;
 use crate::state::LoginState;
 use crate::state::SystemState;
 use crate::WasmLine;
@@ -132,6 +133,77 @@ impl ProcessResult {
 /// straight to the display from a callback. Decoding both would decode twice,
 /// which is lossy.
 pub fn process_input(state: SystemState, input: &str) -> ProcessResult {
+    let stages = crate::tokenize::split_pipeline(input);
+    if stages.len() < 2 {
+        return run_stage(state, input);
+    }
+    run_pipeline(state, &stages)
+}
+
+/// A pipeline that stopped early. Its status has to reach `last_exit` as well as
+/// the reply, because a stamp in `process_input` only applies to single stages.
+fn pipeline_failure(text: String, state: SystemState, status: u8) -> ProcessResult {
+    let mut result = ProcessResult::failing(text, state, status);
+    result.next_state.last_exit = status;
+    result
+}
+
+/// Run a line with pipes. The first stage is an ordinary command; each later stage
+/// is a filter that reads the lines before it. A later stage that is not a filter
+/// is refused, rather than run with its input quietly dropped.
+fn run_pipeline(state: SystemState, stages: &[&str]) -> ProcessResult {
+    if stages
+        .iter()
+        .any(|stage| crate::tokenize::tokenize(stage).is_empty())
+    {
+        return pipeline_failure(
+            "syntax error near '|': a pipe needs a command on each side".to_string(),
+            state,
+            status::MISUSE,
+        );
+    }
+
+    let first = run_stage(state, stages[0]);
+    let mut lines = first.lines;
+    let mut next_state = first.next_state;
+    let mut status = next_state.last_exit;
+
+    for stage in &stages[1..] {
+        let words = crate::tokenize::tokenize(stage);
+        let (name, args) = (words[0].to_lowercase(), &words[1..]);
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        if let Some(problem) = crate::registry::check_args(&name, &args) {
+            return pipeline_failure(problem, next_state, status::MISUSE);
+        }
+        match name.as_str() {
+            "grep" => {
+                lines = commands::grep::filter(&lines, args[0]);
+                status = if lines.is_empty() {
+                    status::ERROR
+                } else {
+                    status::OK
+                };
+            }
+            other => {
+                return pipeline_failure(
+                    format!("{}: cannot take piped input", other),
+                    next_state,
+                    status::ERROR,
+                );
+            }
+        }
+    }
+
+    next_state.last_exit = status;
+    ProcessResult {
+        lines,
+        next_state,
+        handled: true,
+        status: Some(status),
+    }
+}
+
+fn run_stage(state: SystemState, input: &str) -> ProcessResult {
     let mut result = dispatch(state, input);
 
     // Stamped once here rather than at forty call sites, so a path that forgets
@@ -271,211 +343,13 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
         }
     }
 
-    // Internal commands
-    if cmd.starts_with('_') {
-        match cmd.as_str() {
-            "_boot" => {
-                state.login_state = LoginState::Boot;
-                return ProcessResult {
-                    lines: vec![
-                        WasmLine {
-                            text: "TECNOTERIO(TM) CORE SYSTEM".to_string(),
-                            line_type: "regular".to_string(),
-                        },
-                        WasmLine {
-                            text: "".to_string(),
-                            line_type: "regular".to_string(),
-                        },
-                        WasmLine {
-                            text: "LOADING SYSTEM MODULES...".to_string(),
-                            line_type: "regular".to_string(),
-                        },
-                        WasmLine {
-                            text: "NET_STACK: TCP/IP v6 READY".to_string(),
-                            line_type: "regular".to_string(),
-                        },
-                        WasmLine {
-                            text: "SSH_DAEMON: LISTENING ON PORT 22".to_string(),
-                            line_type: "regular".to_string(),
-                        },
-                        WasmLine {
-                            text: "HTTP_DAEMON: READY".to_string(),
-                            line_type: "regular".to_string(),
-                        },
-                        WasmLine {
-                            text: "".to_string(),
-                            line_type: "regular".to_string(),
-                        },
-                        WasmLine {
-                            text: "CONNECTING TO TECNOTERIO NETWORK...".to_string(),
-                            line_type: "regular".to_string(),
-                        },
-                        WasmLine {
-                            text: "CARRIER 14400 / ARQ / V.32bis".to_string(),
-                            line_type: "regular".to_string(),
-                        },
-                        WasmLine {
-                            text: "CONNECT 14400/REL - CD 1".to_string(),
-                            line_type: "regular".to_string(),
-                        },
-                        WasmLine {
-                            text: "PROTOCOL: LAP-M".to_string(),
-                            line_type: "regular".to_string(),
-                        },
-                        WasmLine {
-                            text: "COMPRESSION: V.42bis".to_string(),
-                            line_type: "regular".to_string(),
-                        },
-                        WasmLine {
-                            text: "".to_string(),
-                            line_type: "regular".to_string(),
-                        },
-                        WasmLine {
-                            text: "*** WELCOME TO THE TECNOTER.IO NODE ***".to_string(),
-                            line_type: "regular".to_string(),
-                        },
-                        WasmLine {
-                            text: "".to_string(),
-                            line_type: "regular".to_string(),
-                        },
-                    ],
-                    next_state: state,
-                    handled: true,
-                    status: None,
-                };
-            }
-            "_start_login" => {
-                state.login_state = LoginState::Login;
-                return ProcessResult {
-                    lines: vec![],
-                    next_state: state,
-                    handled: true,
-                    status: None,
-                };
-            }
-            "_login" => {
-                let username = if cmd_parts.len() > 1 {
-                    cmd_parts[1].to_lowercase()
-                } else {
-                    "".to_string()
-                };
-                if username == "guest" || username == "bbs" || username == "admin" {
-                    state.current_user = username.clone();
-                    if username == "admin" {
-                        state.login_state = LoginState::Password;
-                    } else if username == "bbs" {
-                        state.is_authenticated = true;
-                        state.login_state = LoginState::BbsMain;
-                    } else {
-                        state.is_authenticated = true;
-                        state.login_state = LoginState::Prompt;
-                    }
-                    return ProcessResult {
-                        lines: vec![WasmLine {
-                            text: "\n--- ACCESS GRANTED ---".to_string(),
-                            line_type: "regular".to_string(),
-                        }],
-                        next_state: state,
-                        handled: true,
-                        status: None,
-                    };
-                } else {
-                    return ProcessResult {
-                        lines: vec![WasmLine {
-                            text: "Login incorrect.".to_string(),
-                            line_type: "regular".to_string(),
-                        }],
-                        next_state: state,
-                        handled: true,
-                        status: Some(status::ERROR),
-                    };
-                }
-            }
-            "_read_internal" => {
-                let slug = if cmd_parts.len() > 1 {
-                    cmd_parts[1]
-                } else {
-                    ""
-                };
-                let mut lines = vec![];
-                if let Some(post) = state.posts.iter().find(|p| p.slug == slug) {
-                    lines.push(WasmLine {
-                        text: format!("Reading: {}", post.title.to_uppercase()),
-                        line_type: "bbs-title".to_string(),
-                    });
-                    lines.push(WasmLine {
-                        text: "-".repeat(state.cols.clamp(8, 120)),
-                        line_type: "bbs-border".to_string(),
-                    });
-                }
-                return ProcessResult {
-                    lines,
-                    next_state: state,
-                    handled: true,
-                    status: None,
-                };
-            }
-            "_history_push" => {
-                let line = cmd_parts[1..].join(" ");
-                state.push_history(&line);
-                return ProcessResult {
-                    lines: vec![],
-                    next_state: state,
-                    handled: true,
-                    status: None,
-                };
-            }
-            "_history_prev" => {
-                let entry = state.history_prev().unwrap_or_default();
-                return ProcessResult {
-                    lines: vec![WasmLine {
-                        text: entry,
-                        line_type: "history".to_string(),
-                    }],
-                    next_state: state,
-                    handled: true,
-                    status: None,
-                };
-            }
-            "_history_next" => {
-                let entry = state.history_next().unwrap_or_default();
-                return ProcessResult {
-                    lines: vec![WasmLine {
-                        text: entry,
-                        line_type: "history".to_string(),
-                    }],
-                    next_state: state,
-                    handled: true,
-                    status: None,
-                };
-            }
-            "_matrix_tick" => {
-                if state.matrix_remaining > 0 {
-                    state.matrix_remaining -= 1;
-                    let text =
-                        commands::matrix::line(&state.matrix_mode, state.cols.clamp(20, 500));
-                    return ProcessResult {
-                        lines: vec![WasmLine {
-                            text,
-                            line_type: "matrix-line".to_string(),
-                        }],
-                        next_state: state,
-                        handled: true,
-                        status: None,
-                    };
-                }
-                return ProcessResult {
-                    lines: vec![],
-                    next_state: state,
-                    handled: true,
-                    status: None,
-                };
-            }
-            _ => {}
-        }
+    // Internal instructions: what a front door sends, never what a visitor types.
+    // The registry does not list them, and a line that does not parse as one is
+    // an ordinary command.
+    if let Some(instruction) = Instruction::parse(&cmd_parts) {
+        return instruct(state, instruction);
     }
 
-    // BBS State Overrides
     if state.login_state.is_bbs() {
         // Check for numeric choice first
         if let Ok(num) = cmd.parse::<usize>() {
@@ -966,6 +840,11 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
         "who" => ProcessResult::simple(commands::who::handle(&state), state),
         "date" => ProcessResult::simple(commands::date::handle(&state), state),
         "motd" => ProcessResult::simple(commands::motd::handle(&state), state),
+        "grep" => ProcessResult::failing(
+            "grep: reads what a pipe gives it, e.g. ls | grep bio".to_string(),
+            state,
+            status::MISUSE,
+        ),
         "social" => match commands::social::handle(&state, cmd_parts[1..].to_vec()) {
             commands::social::Outcome::Open(url) => ProcessResult {
                 lines: vec![
@@ -1140,5 +1019,268 @@ mod exit_status_tests {
         let mut state = SystemState::default();
         state = process_input(state, "lss").next_state;
         assert_eq!(commands::echo::handle(&state, vec!["$?"]), "127");
+    }
+}
+
+/// Keep the history for the next visit. The host decides where that is.
+fn save_history(state: &SystemState) {
+    if let Ok(json) = serde_json::to_string(&state.history) {
+        crate::host::host().setting_write("history", &json);
+    }
+}
+
+/// Run one internal instruction. See `Instruction` for why these are not
+/// commands a visitor can type.
+pub fn instruct(mut state: SystemState, instruction: Instruction) -> ProcessResult {
+    match instruction {
+        Instruction::Boot => {
+            state.login_state = LoginState::Boot;
+            ProcessResult {
+                lines: vec![
+                    WasmLine {
+                        text: "TECNOTERIO(TM) CORE SYSTEM".to_string(),
+                        line_type: "regular".to_string(),
+                    },
+                    WasmLine {
+                        text: "".to_string(),
+                        line_type: "regular".to_string(),
+                    },
+                    WasmLine {
+                        text: "LOADING SYSTEM MODULES...".to_string(),
+                        line_type: "regular".to_string(),
+                    },
+                    WasmLine {
+                        text: "NET_STACK: TCP/IP v6 READY".to_string(),
+                        line_type: "regular".to_string(),
+                    },
+                    WasmLine {
+                        text: "SSH_DAEMON: LISTENING ON PORT 22".to_string(),
+                        line_type: "regular".to_string(),
+                    },
+                    WasmLine {
+                        text: "HTTP_DAEMON: READY".to_string(),
+                        line_type: "regular".to_string(),
+                    },
+                    WasmLine {
+                        text: "".to_string(),
+                        line_type: "regular".to_string(),
+                    },
+                    WasmLine {
+                        text: "CONNECTING TO TECNOTERIO NETWORK...".to_string(),
+                        line_type: "regular".to_string(),
+                    },
+                    WasmLine {
+                        text: "CARRIER 14400 / ARQ / V.32bis".to_string(),
+                        line_type: "regular".to_string(),
+                    },
+                    WasmLine {
+                        text: "CONNECT 14400/REL - CD 1".to_string(),
+                        line_type: "regular".to_string(),
+                    },
+                    WasmLine {
+                        text: "PROTOCOL: LAP-M".to_string(),
+                        line_type: "regular".to_string(),
+                    },
+                    WasmLine {
+                        text: "COMPRESSION: V.42bis".to_string(),
+                        line_type: "regular".to_string(),
+                    },
+                    WasmLine {
+                        text: "".to_string(),
+                        line_type: "regular".to_string(),
+                    },
+                    WasmLine {
+                        text: "*** WELCOME TO THE TECNOTER.IO NODE ***".to_string(),
+                        line_type: "regular".to_string(),
+                    },
+                    WasmLine {
+                        text: "".to_string(),
+                        line_type: "regular".to_string(),
+                    },
+                ],
+                next_state: state,
+                handled: true,
+                status: None,
+            }
+        }
+        Instruction::StartLogin => {
+            state.login_state = LoginState::Login;
+            ProcessResult {
+                lines: vec![],
+                next_state: state,
+                handled: true,
+                status: None,
+            }
+        }
+        Instruction::Login(username) => {
+            if username == "guest" || username == "bbs" || username == "admin" {
+                state.current_user = username.clone();
+                if username == "admin" {
+                    state.login_state = LoginState::Password;
+                } else if username == "bbs" {
+                    state.is_authenticated = true;
+                    state.login_state = LoginState::BbsMain;
+                } else {
+                    state.is_authenticated = true;
+                    state.login_state = LoginState::Prompt;
+                }
+                ProcessResult {
+                    lines: vec![WasmLine {
+                        text: "\n--- ACCESS GRANTED ---".to_string(),
+                        line_type: "regular".to_string(),
+                    }],
+                    next_state: state,
+                    handled: true,
+                    status: None,
+                }
+            } else {
+                ProcessResult {
+                    lines: vec![WasmLine {
+                        text: "Login incorrect.".to_string(),
+                        line_type: "regular".to_string(),
+                    }],
+                    next_state: state,
+                    handled: true,
+                    status: Some(status::ERROR),
+                }
+            }
+        }
+        Instruction::ReadInternal(slug) => {
+            let mut lines = vec![];
+            if let Some(post) = state.posts.iter().find(|p| p.slug == slug) {
+                lines.push(WasmLine {
+                    text: format!("Reading: {}", post.title.to_uppercase()),
+                    line_type: "bbs-title".to_string(),
+                });
+                lines.push(WasmLine {
+                    text: "-".repeat(state.cols.clamp(8, 120)),
+                    line_type: "bbs-border".to_string(),
+                });
+            }
+            ProcessResult {
+                lines,
+                next_state: state,
+                handled: true,
+                status: None,
+            }
+        }
+        Instruction::HistoryPush(line) => {
+            state.push_history(&line);
+            save_history(&state);
+            ProcessResult {
+                lines: vec![],
+                next_state: state,
+                handled: true,
+                status: None,
+            }
+        }
+        Instruction::HistoryPrev => {
+            let entry = state.history_prev().unwrap_or_default();
+            ProcessResult {
+                lines: vec![WasmLine {
+                    text: entry,
+                    line_type: "history".to_string(),
+                }],
+                next_state: state,
+                handled: true,
+                status: None,
+            }
+        }
+        Instruction::HistoryNext => {
+            let entry = state.history_next().unwrap_or_default();
+            ProcessResult {
+                lines: vec![WasmLine {
+                    text: entry,
+                    line_type: "history".to_string(),
+                }],
+                next_state: state,
+                handled: true,
+                status: None,
+            }
+        }
+        Instruction::MatrixTick => {
+            if state.matrix_remaining > 0 {
+                state.matrix_remaining -= 1;
+                let text = commands::matrix::line(&state.matrix_mode, state.cols.clamp(20, 500));
+                return ProcessResult {
+                    lines: vec![WasmLine {
+                        text,
+                        line_type: "matrix-line".to_string(),
+                    }],
+                    next_state: state,
+                    handled: true,
+                    status: None,
+                };
+            }
+            ProcessResult {
+                lines: vec![],
+                next_state: state,
+                handled: true,
+                status: None,
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod pipe_tests {
+    use super::*;
+
+    fn state_with_posts() -> SystemState {
+        crate::storage::use_empty_store();
+        let mut state = SystemState::default();
+        for slug in ["hello-world", "node-architecture"] {
+            let mut post = crate::state::Post::default();
+            post.slug = slug.to_string();
+            post.title = slug.to_string();
+            post.url = format!("/posts/{}/", slug);
+            state.posts.push(post);
+        }
+        state
+    }
+
+    #[test]
+    fn grep_keeps_only_the_lines_that_match() {
+        let result = process_input(state_with_posts(), "ls /posts | grep node");
+        assert!(!result.lines.is_empty());
+        assert!(result.lines.iter().all(|l| l.text.contains("node")));
+        assert_eq!(result.next_state.last_exit, status::OK);
+    }
+
+    #[test]
+    fn grep_with_no_match_is_a_failure_like_grep_itself() {
+        let result = process_input(state_with_posts(), "ls /posts | grep zzz");
+        assert!(result.lines.is_empty());
+        assert_eq!(result.next_state.last_exit, status::ERROR);
+    }
+
+    #[test]
+    fn a_stage_that_cannot_take_piped_input_is_refused() {
+        let result = process_input(state_with_posts(), "whoami | less");
+        assert!(result
+            .lines
+            .iter()
+            .any(|l| l.text.contains("cannot take piped input")));
+        assert_eq!(result.next_state.last_exit, status::ERROR);
+    }
+
+    #[test]
+    fn an_empty_side_of_a_pipe_is_a_syntax_error() {
+        let result = process_input(state_with_posts(), "ls |");
+        assert!(result.lines.iter().any(|l| l.text.contains("syntax error")));
+        assert_eq!(result.next_state.last_exit, status::MISUSE);
+    }
+
+    #[test]
+    fn grep_alone_says_what_it_needs() {
+        let result = process_input(state_with_posts(), "grep bio");
+        assert!(result.lines.iter().any(|l| l.text.contains("pipe")));
+        assert_eq!(result.next_state.last_exit, status::MISUSE);
+    }
+
+    #[test]
+    fn a_pipe_inside_quotes_is_part_of_the_argument() {
+        let result = process_input(state_with_posts(), "echo 'a | b'");
+        assert!(result.lines.iter().any(|l| l.text.contains("a | b")));
     }
 }

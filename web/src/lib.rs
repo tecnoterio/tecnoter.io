@@ -9,12 +9,15 @@
 //! Nothing here decides anything. If a line of this file has an opinion about
 //! a command, it belongs in the kernel.
 
+use js_sys::Promise;
 use serde_wasm_bindgen::{from_value, to_value};
+use std::cell::RefCell;
+use std::rc::Rc;
 use tecnoter_shell::host::{self, Host};
 use tecnoter_shell::render::{charset, screen_api};
 use tecnoter_shell::{kernel, storage, WasmResponse};
 use wasm_bindgen::prelude::*;
-use wasm_bindgen_futures::JsFuture;
+use wasm_bindgen_futures::{future_to_promise, JsFuture};
 use web_sys::{Request, RequestInit, RequestMode, Response};
 
 /// The browser host. A unit struct: everything it needs is in the browser.
@@ -38,6 +41,40 @@ extern "C" {
 
 fn local_storage() -> Option<web_sys::Storage> {
     web_sys::window()?.local_storage().ok().flatten()
+}
+
+/// Settings were stored under these keys before the kernel owned them, so the
+/// names stay as they were and a returning visitor keeps their history.
+fn setting_key(key: &str) -> String {
+    format!("tecnoter_{}", key)
+}
+
+/// GET `url` and return its body, or a short reason it could not be had. The
+/// reason names the URL, because "error 404" on its own cannot be acted on.
+async fn fetch_text(url: &str) -> Result<String, String> {
+    let opts = RequestInit::new();
+    opts.set_method("GET");
+    opts.set_mode(RequestMode::Cors);
+
+    let request = Request::new_with_str_and_init(url, &opts)
+        .map_err(|_| "invalid request sequence".to_string())?;
+    let window = web_sys::window().ok_or_else(|| "no window available".to_string())?;
+    let response_value = JsFuture::from(window.fetch_with_request(&request))
+        .await
+        .map_err(|_| "network error (CORS?)".to_string())?;
+    let response: Response = response_value
+        .dyn_into()
+        .map_err(|_| "malformed response".to_string())?;
+    if !response.ok() {
+        return Err(format!("{}: error {}", url, response.status()));
+    }
+    let promise = response
+        .text()
+        .map_err(|_| "failed to read response body".to_string())?;
+    let body = JsFuture::from(promise)
+        .await
+        .map_err(|_| "failed to read response body".to_string())?;
+    Ok(body.as_string().unwrap_or_default())
 }
 
 impl Host for Web {
@@ -102,6 +139,17 @@ impl Host for Web {
             .map_err(|_| "could not remove from localStorage".to_string())
     }
 
+    fn setting_read(&self, key: &str) -> Option<String> {
+        local_storage()?.get_item(&setting_key(key)).ok().flatten()
+    }
+
+    fn setting_write(&self, key: &str, value: &str) {
+        if let Some(storage) = local_storage() {
+            // A full or blocked storage loses the setting, not the session.
+            let _ = storage.set_item(&setting_key(key), value);
+        }
+    }
+
     fn get_text(
         &self,
         url: String,
@@ -111,64 +159,10 @@ impl Host for Web {
         // Always late: the callbacks run on a later turn of the event loop, after
         // the caller has returned, as the kernel's contract requires.
         wasm_bindgen_futures::spawn_local(async move {
-            let opts = RequestInit::new();
-            opts.set_method("GET");
-            opts.set_mode(RequestMode::Cors);
-
-            let request = match Request::new_with_str_and_init(&url, &opts) {
-                Ok(r) => r,
-                Err(_) => {
-                    on_err("invalid request sequence".to_string());
-                    return;
-                }
-            };
-
-            let window = match web_sys::window() {
-                Some(w) => w,
-                None => {
-                    on_err("no window available".to_string());
-                    return;
-                }
-            };
-
-            let resp_value = match JsFuture::from(window.fetch_with_request(&request)).await {
-                Ok(v) => v,
-                Err(_) => {
-                    on_err("network error (CORS?)".to_string());
-                    return;
-                }
-            };
-
-            let resp: Response = match resp_value.dyn_into() {
-                Ok(r) => r,
-                Err(_) => {
-                    on_err("malformed response".to_string());
-                    return;
-                }
-            };
-
-            if !resp.ok() {
-                // The URL belongs in the message. "error 404" on its own is
-                // unactionable: there is no way to tell which fetch failed.
-                on_err(format!("{}: error {}", url, resp.status()));
-                return;
+            match fetch_text(&url).await {
+                Ok(text) => on_ok(text),
+                Err(reason) => on_err(reason),
             }
-
-            let text = match resp.text() {
-                Ok(promise) => match JsFuture::from(promise).await {
-                    Ok(v) => v.as_string().unwrap_or_default(),
-                    Err(_) => {
-                        on_err("failed to read response body".to_string());
-                        return;
-                    }
-                },
-                Err(_) => {
-                    on_err("failed to read response body".to_string());
-                    return;
-                }
-            };
-
-            on_ok(text);
         });
     }
 
@@ -184,9 +178,12 @@ impl Host for Web {
 /// The kernel, as the browser holds it. The state lives in Rust; JavaScript sends
 /// a line and gets back the lines to show, and copies the state out only to keep
 /// its mirror current.
+///
+/// The state is shared with the fetch that loads the site's content, which runs
+/// after the call that started it has returned.
 #[wasm_bindgen]
 pub struct Kernel {
-    inner: kernel::Kernel,
+    inner: Rc<RefCell<kernel::Kernel>>,
 }
 
 #[wasm_bindgen]
@@ -195,30 +192,52 @@ impl Kernel {
     pub fn new() -> Kernel {
         host::install(&WEB);
         Kernel {
-            inner: kernel::Kernel::new(),
+            inner: Rc::new(RefCell::new(kernel::Kernel::new())),
         }
     }
 
     /// Run one line. Returns `{ lines, state, handled }`.
     pub fn process_input(&mut self, input: &str) -> JsValue {
         host::install(&WEB);
-        let (lines, handled) = self.inner.process(input);
+        let mut kernel = self.inner.borrow_mut();
+        let (lines, handled) = kernel.process(input);
         let response = WasmResponse {
             lines,
-            state: self.inner.state().clone(),
+            state: kernel.state().clone(),
             handled,
         };
         to_value(&response).unwrap()
     }
 
+    /// The whole state, for the browser's mirror. Asked for after content loads.
+    pub fn state(&self) -> JsValue {
+        to_value(self.inner.borrow().state()).unwrap()
+    }
+
+    /// Fetch the site's `index.json` from `url` and load it. The promise resolves
+    /// once the content is in the kernel, and rejects with the reason it is not.
+    pub fn load_content(&self, url: String) -> Promise {
+        let kernel = Rc::clone(&self.inner);
+        future_to_promise(async move {
+            let text = fetch_text(&url)
+                .await
+                .map_err(|reason| JsValue::from_str(&reason))?;
+            kernel
+                .borrow_mut()
+                .load_index(&text)
+                .map_err(|reason| JsValue::from_str(&reason))?;
+            Ok(JsValue::UNDEFINED)
+        })
+    }
+
     /// The inline completion shown next to the cursor while typing.
     pub fn suggest(&self, input: &str) -> String {
-        self.inner.suggest(input)
+        self.inner.borrow().suggest(input)
     }
 
     /// Resolve a Tab press.
     pub fn complete(&self, input: &str, tab_count: i32) -> JsValue {
-        to_value(&self.inner.complete(input, tab_count)).unwrap()
+        to_value(&self.inner.borrow().complete(input, tab_count)).unwrap()
     }
 
     /// Set the fields named in the object, and leave the rest alone.
@@ -226,7 +245,10 @@ impl Kernel {
         host::install(&WEB);
         let fields: serde_json::Value =
             from_value(fields).map_err(|e| JsValue::from_str(&e.to_string()))?;
-        self.inner.patch(fields).map_err(|e| JsValue::from_str(&e))
+        self.inner
+            .borrow_mut()
+            .patch(fields)
+            .map_err(|e| JsValue::from_str(&e))
     }
 }
 

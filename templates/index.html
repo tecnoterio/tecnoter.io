@@ -22,24 +22,6 @@
 {% include "partials/terminal_frame.html" %}
 
 <script>
-  window.siteSocial = [];
-  {% for s in config.extra.socials %}
-  window.siteSocial.push({name: "{{ s.name }}", url: "{{ s.url }}"});
-  {% endfor %}
-  
-  window.siteFortunes = [
-    {text: "Simplicity is the soul of efficiency."},
-    {text: "Code is like humor. When you have to explain it, it's bad."},
-    {text: "Fix the cause, not the symptom."},
-    {text: "The best error message is the one that never appears."},
-    {text: "Small pieces, loosely joined."},
-    {text: "Minimalism is not a lack of something. It is simply the perfect amount of something."},
-    {text: "Optimization is the root of all evil if done prematurely."},
-    {text: "A terminal is a conversation with the machine."},
-    {text: "Retro-functionalism: High tech, low noise."},
-    {text: "Uplink established. Truth incoming."}
-  ];
-  
   window.SITE_BASE = "{{ base }}";
   window.isInternalPage = false;
 </script>

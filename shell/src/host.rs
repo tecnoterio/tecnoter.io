@@ -21,6 +21,11 @@ pub trait Host: Sync {
     fn store_write(&self, name: &str, body: &str) -> Result<(), String>;
     fn store_remove(&self, name: &str) -> Result<(), String>;
 
+    /// Small values the kernel keeps between visits, such as the command history.
+    /// Unlike the visitor's files these are not listed or shown to them.
+    fn setting_read(&self, key: &str) -> Option<String>;
+    fn setting_write(&self, key: &str, value: &str);
+
     /// Deliver the body or the reason it could not be had, later. Callers rely
     /// on this: `cat` returns "Reading X..." before the body arrives.
     fn get_text(
@@ -92,6 +97,13 @@ impl Host for Native {
         crate::storage::cli::remove(name)
     }
 
+    fn setting_read(&self, _key: &str) -> Option<String> {
+        // A terminal session is one process; nothing outlives it.
+        None
+    }
+
+    fn setting_write(&self, _key: &str, _value: &str) {}
+
     fn get_text(
         &self,
         url: String,
@@ -151,6 +163,12 @@ impl Host for Inert {
     fn store_remove(&self, _name: &str) -> Result<(), String> {
         Err("no storage in this host".to_string())
     }
+
+    fn setting_read(&self, _key: &str) -> Option<String> {
+        None
+    }
+
+    fn setting_write(&self, _key: &str, _value: &str) {}
 
     fn get_text(
         &self,

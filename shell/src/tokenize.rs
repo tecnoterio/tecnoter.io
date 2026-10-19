@@ -56,9 +56,51 @@ pub fn tokenize(input: &str) -> Vec<String> {
     tokens
 }
 
+/// Split a line at the pipes that are not inside quotes or escaped. Each part is
+/// one stage of a pipeline; a line with no pipe is one stage.
+pub fn split_pipeline(input: &str) -> Vec<&str> {
+    let mut stages = Vec::new();
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    let mut start = 0;
+    for (index, ch) in input.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match quote {
+            Some(open) if ch == open => quote = None,
+            Some(_) => {}
+            None => match ch {
+                '\\' => escaped = true,
+                '\'' | '"' => quote = Some(ch),
+                '|' => {
+                    stages.push(&input[start..index]);
+                    start = index + ch.len_utf8();
+                }
+                _ => {}
+            },
+        }
+    }
+    stages.push(&input[start..]);
+    stages
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pipe_splits_the_line_into_stages() {
+        assert_eq!(split_pipeline("ls | grep bio"), vec!["ls ", " grep bio"]);
+        assert_eq!(split_pipeline("ls"), vec!["ls"]);
+    }
+
+    #[test]
+    fn a_pipe_inside_quotes_or_escaped_is_not_a_pipe() {
+        assert_eq!(split_pipeline("grep 'a|b' x"), vec!["grep 'a|b' x"]);
+        assert_eq!(split_pipeline("echo a\\|b"), vec!["echo a\\|b"]);
+    }
 
     #[test]
     fn a_plain_line_splits_on_whitespace() {

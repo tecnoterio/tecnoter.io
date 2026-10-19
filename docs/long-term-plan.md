@@ -96,14 +96,16 @@ Each phase leaves the site published and working; none requires rewriting everyt
 
 - [x] Split `tecnoter-core` and `tecnoter-web`. The core is `shell/` (`tecnoter-shell`) with no browser dependency; `web/` (`tecnoter-web`) holds the browser host and the WASM exports. The kernel reaches its surroundings through a `Host` trait
 - [x] Exported `Kernel` object; `process_input` takes only the line. The kernel holds the state; the browser sends fields it changes through `setState`, and no longer sends the whole state per keystroke
-- [ ] Single command registry (name, help, `man`, completion)
+- [x] Single command registry (name, help, `man`, completion). `registry.rs` is read by completion, dispatch, `help` and `man`
 - [x] `enum` for login and BBS states (`LoginState`, same wire names)
-- [ ] `enum Effect` instead of `_OPEN_URL_` and friends. Opening a URL is done: `social` returns an `Outcome`, and the browser gets an `openUrl` line. `_MATRIX_`-style instructions and `_history_*` dispatch are still strings
-- [ ] Parser with quotes and simple `|` (`ls | grep`, `cat x | less`)
-- [ ] Rust fetches `index.json` and keeps history in localStorage
-- [ ] CLI binary of the core (`tecnoter` in a real terminal)
+- [ ] `enum Effect` instead of `_OPEN_URL_` and friends. Partly done: the internal instructions (`_boot`, `_login`, `_history_*`, `_matrix_tick`) are an `Instruction` enum, and `social` returns an `Outcome`. Effects still travel as line types (`openUrl`, `clearScreen`, `internalInstruction`), not as an enum
+- [x] Parser with quotes and simple `|`. Quotes and escapes were already there; `ls | grep x` works, and a stage that is not a filter (`cat x | less`) is refused with a message rather than run
+- [x] Rust fetches `index.json` and keeps history. `Kernel.load_content` fetches and loads the content; history is restored and saved by the kernel through the host's settings
+- [x] CLI binary of the core. It is `tt` (`make shell`), not `tecnoter`; the name was never changed
 
 **Done when:** JS holds no state and core tests cover every command.
+
+*Status: core tests name every registry command (checked by name, not by coverage). JS still keeps a read-only mirror of the kernel's state and a few browser-only fields. The mirror is what Phase 3 removes, so this criterion is open until then.*
 
 ### Phase 3: minimal JS
 

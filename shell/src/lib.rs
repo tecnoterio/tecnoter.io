@@ -16,6 +16,7 @@ pub mod editor;
 pub mod fs;
 pub mod host;
 pub mod http;
+pub mod instruction;
 pub mod kernel;
 pub mod registry;
 pub mod render;

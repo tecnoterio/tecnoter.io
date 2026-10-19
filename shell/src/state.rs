@@ -322,6 +322,18 @@ impl SystemState {
 
 pub const MAX_HISTORY: usize = 100;
 
+/// The history a first visit starts with: a few commands worth trying.
+pub const DEFAULT_HISTORY: &[&str] = &[
+    "help",
+    "ls -l /pages",
+    "cat bio",
+    "whoami",
+    "date",
+    "fortune",
+    "bbs",
+    "curl https://jsonplaceholder.typicode.com/posts/1",
+];
+
 impl Default for SystemState {
     fn default() -> Self {
         Self {

@@ -7,6 +7,7 @@ pub mod curl;
 pub mod date;
 pub mod echo;
 pub mod fortune;
+pub mod grep;
 pub mod help;
 pub mod ls;
 pub mod man;

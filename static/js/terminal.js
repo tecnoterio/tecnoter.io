@@ -1,4 +1,4 @@
-import { state, syncState, setState, initWasm, wasm, runKernel } from './system.js';
+import { state, syncState, setState, initWasm, wasm, runKernel, loadContent } from './system.js';
 
 /* -------------------------
    SESSIONS & LOGOUT
@@ -240,30 +240,17 @@ function initTerminal() {
   }, 10000);
 
   // Dynamic imports inside init function to break early circular dependency chains
-  // First fetch index.json to populate state, then load modules.
+  // The kernel fetches index.json and loads it, then the display modules start.
   // SITE_BASE is empty on the live site and set to a subfolder path for PR previews.
-  fetch((window.SITE_BASE || "") + "/index.json")
-    .then(r => r.json())
-    .then(data => {
-      setState({ posts: data.posts || [] });
-      setState({ pages: data.pages || [] });
-      setState({ socials: data.socials || window.siteSocial || [] });
-      setState({ fortunes: data.fortunes || window.siteFortunes || [] });
-      setState({ systemInfo: data.systemInfo || state.systemInfo });
-
-      // No virtual filesystem is built here. `fs.rs` derives the directory
-      // tree from the state the kernel already has, so a second copy here was
-      // only able to disagree with it.
-
-      startShell();
-    })
-    .catch((err) => {
-      // The shell starts anyway. Without content it has no posts or pages to
-      // list, but a terminal that refuses to start is worse than an empty one,
-      // and the failure is already logged above.
+  // The shell starts either way: without content it has no posts or pages to list,
+  // but a terminal that refuses to start is worse than an empty one.
+  loadContent((window.SITE_BASE || "") + "/index.json").then(
+    () => startShell(),
+    (err) => {
       console.error("Error loading system content:", err);
       startShell();
-    });
+    },
+  );
 }
 
 /**

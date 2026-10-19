@@ -469,6 +469,17 @@ test('display', { concurrency: false }, async (t) => {
       }
     });
 
+    await t.test('a command the visitor runs is saved for their next visit', async () => {
+      // The kernel decides what history is and asks the browser to keep it.
+      const result = await onPage('/', async () => {
+        await bootTerminal();
+        const input = document.getElementById('input');
+        await press('echo remembered');
+        return localStorage.getItem('tecnoter_history') || '';
+      });
+      assert.ok(result.includes('echo remembered'), result);
+    });
+
     await t.test('social opens the network in a new tab', async () => {
       // The shell asks for the URL with an openUrl line; the browser opens it.
       const result = await onPage('/', async () => {

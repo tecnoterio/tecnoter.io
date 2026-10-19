@@ -58,6 +58,7 @@ through one trait, `Host` in `shell/src/host.rs`:
 | `random` | `Math.random` | seeded xorshift from the clock |
 | `now_string`, `date_string` | `js_sys::Date` | civil-from-days, in UTC |
 | `store_*` | `localStorage` | `.tt-files/` |
+| `setting_*` | `localStorage` (`tecnoter_*` keys) | kept for the session only |
 | `get_text` | `fetch` | reads the built site from disk |
 | `print`, `debug` | `window.terminalUI.print`, console | stdout, `TECNOTER_DEBUG` |
 

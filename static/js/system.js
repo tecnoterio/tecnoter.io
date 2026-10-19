@@ -5,22 +5,6 @@ const isDebugMode = urlParams.has('debug') || window.location.hash.includes('deb
 // Add debug flag to be accessible throughout the application
 window.DEBUG_MODE = isDebugMode;
 
-// Command history is seeded from localStorage here and then owned by the shell:
-// the kernel keeps it in SystemState and JS only mirrors it back to storage so
-// it survives a reload. Keeping an independent array in JS was a second source
-// of truth for the same list.
-const defaultHistory = [
-  "help",
-  "ls -l /pages",
-  "cat bio",
-  "whoami",
-  "date",
-  "fortune",
-  "bbs",
-  "curl https://jsonplaceholder.typicode.com/posts/1"
-];
-const savedHistory = JSON.parse(localStorage.getItem('tecnoter_history') || JSON.stringify(defaultHistory));
-
 export const state = {
   cwd: "/",
   currentUser: "guest",
@@ -37,7 +21,8 @@ export const state = {
     currentDate: ""
   },
   version: "2.0.26-LNX",
-  history: savedHistory,
+  // The history lives in the kernel and comes back with every reply.
+  history: [],
   histIndex: -1,
   // The exit status of the last command, mirrored from the shell. It has to be
   // in the initial object: a key that only appears in a reply is not here when
@@ -166,6 +151,17 @@ export function syncState(newState) {
 }
 
 /**
+ * Have the kernel fetch and load the site's content from `url`. The state mirror
+ * is refreshed from the kernel once it is in.
+ */
+export function loadContent(url) {
+  if (!kernel) return Promise.reject(new Error("the kernel is not ready"));
+  return kernel.load_content(url).then(() => {
+    syncState(kernel.state());
+  });
+}
+
+/**
  * Send a line to the kernel and return its raw reply, `{ lines, state, handled }`,
  * for a caller that prints the lines itself. Null before the kernel is ready.
  */
@@ -225,9 +221,7 @@ export function processWithWasm(line) {
 /** Remember a command. The list itself lives in the kernel. */
 export function rememberCommand(line) {
   if (!kernel) return;
-  if (processWithWasm(`_history_push ${line}`)) {
-    localStorage.setItem('tecnoter_history', JSON.stringify(state.history));
-  }
+  processWithWasm(`_history_push ${line}`);
 }
 
 /** Step back through history. Returns the entry to show, or null at the start. */
