@@ -172,11 +172,17 @@ Concretely, when touching the shell:
   implementation via an `internalInstruction` string is the smell to look for;
   the only instructions that remain are things a browser alone can do (open a
   URL, blank the window).
-- `state` in `system.js` is a mirror of `SystemState`. The kernel returns state
-  and `syncState` copies it back — a new field must be added on both sides or it
-  silently disappears on the next round trip.
-- Completion and inline suggestions are two real exports, `complete()` and
-  `suggest()`. The display applies the result; it does not choose it.
+- The kernel holds the state. `web` exports a `Kernel` object: a line goes in
+  and `{ lines, state, handled }` comes back. The state is not sent in, so a
+  keystroke costs a line.
+- `state` in `system.js` is a mirror, kept current by `syncState` after each
+  reply. The browser changes a kernel field through `setState({...})`, which
+  updates the mirror and patches the kernel. A field the kernel owns must be in
+  `KERNEL_KEYS` in `system.js` and in `SystemState` in Rust, or the change never
+  reaches the kernel. Browser-only fields (the timers, the mode) are not in
+  `KERNEL_KEYS` and are never sent.
+- Completion and inline suggestions are `Kernel.complete()` and
+  `Kernel.suggest()`. The display applies the result; it does not choose it.
 
 ## Rules
 

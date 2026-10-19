@@ -68,13 +68,56 @@ function getIsInternal() {
 // Wasm integration
 export let wasm = null;
 
+// The kernel object. It holds the state in Rust: JavaScript sends a line and gets
+// back the lines to show, and the state is copied out only to keep `state`
+// below current. Nothing sends the whole state in, so a keystroke costs a line,
+// not the site's content.
+let kernel = null;
+
+// The fields the kernel owns. Anything else on `state` is the browser's own and
+// is never sent to the kernel.
+const KERNEL_KEYS = [
+  "cwd", "currentUser", "loginState", "returnState", "posts", "pages", "socials",
+  "fortunes", "systemInfo", "version", "booted", "isAuthenticated", "debugMode",
+  "mailRecipient", "history", "histIndex", "matrixRemaining", "matrixMode",
+  "editor", "lastExit", "cols",
+];
+
+function kernelFields(source) {
+  const fields = {};
+  KERNEL_KEYS.forEach(key => { if (key in source) fields[key] = source[key]; });
+  return fields;
+}
+
+/**
+ * Change fields of `state`. A field the kernel owns is changed in the kernel as
+ * well, so the next command sees it; a browser-only field changes here alone.
+ */
+export function setState(changes) {
+  const forKernel = {};
+  Object.entries(changes).forEach(([key, value]) => {
+    state[key] = value;
+    if (KERNEL_KEYS.includes(key)) forKernel[key] = value;
+  });
+  if (kernel && Object.keys(forKernel).length > 0) {
+    try {
+      kernel.patch(forKernel);
+    } catch (e) {
+      console.error("kernel rejected a state change", forKernel, e);
+    }
+  }
+}
+
 export async function initWasm() {
   try {
     const module = await import('./wasm/tecnoter_shell.js');
     // Call default to initialize WASM, which sets the internal wasm variable
     await module.default();
-    // Use the exports directly - process_input is the main function
     wasm = module;
+    kernel = new module.Kernel();
+    // The kernel starts from its own defaults; give it what the browser already
+    // knows, such as the history saved from the last visit.
+    kernel.patch(kernelFields(state));
     console.log("Wasm Shell initialized");
   } catch (e) {
     console.error("Wasm initialization failed:", e);
@@ -111,7 +154,7 @@ export function measureColumns(min = 20, max = 200) {
 /** Tell the shell how wide the terminal is. Called before each command. */
 export function syncColumns() {
   const cols = measureColumns();
-  if (cols && cols !== state.cols) state.cols = cols;
+  if (cols && cols !== state.cols) setState({ cols });
   return state.cols;
 }
 
@@ -123,11 +166,21 @@ export function syncState(newState) {
 }
 
 /**
+ * Send a line to the kernel and return its raw reply, `{ lines, state, handled }`,
+ * for a caller that prints the lines itself. Null before the kernel is ready.
+ */
+export function runKernel(line) {
+  if (!kernel) return null;
+  syncColumns();
+  return kernel.process_input(line);
+}
+
+/**
  * Run a line through the shell kernel and render whatever it returns.
  * Returns true if the kernel handled it, so callers can skip their own handling.
  */
 export function processWithWasm(line) {
-  if (!wasm) return false;
+  if (!kernel) return false;
 
   // currentDate is set by the shell, from the same clock it uses everywhere
   // else. It used to be set here as well, which meant the browser and the
@@ -136,7 +189,7 @@ export function processWithWasm(line) {
   // before the command runs rather than after.
   syncColumns();
 
-  const result = wasm.process_input(state, line);
+  const result = kernel.process_input(line);
   if (result && result.handled) {
      const { print, updatePrompt, output } = window.terminalUI || {};
 
@@ -171,7 +224,7 @@ export function processWithWasm(line) {
 
 /** Remember a command. The list itself lives in the kernel. */
 export function rememberCommand(line) {
-  if (!wasm) return;
+  if (!kernel) return;
   if (processWithWasm(`_history_push ${line}`)) {
     localStorage.setItem('tecnoter_history', JSON.stringify(state.history));
   }
@@ -179,8 +232,8 @@ export function rememberCommand(line) {
 
 /** Step back through history. Returns the entry to show, or null at the start. */
 export function previousCommand() {
-  if (!wasm) return null;
-  const result = wasm.process_input(state, "_history_prev");
+  if (!kernel) return null;
+  const result = kernel.process_input("_history_prev");
   if (!result || !result.handled) return null;
   syncState(result.state);
   return result.lines?.[0]?.text ?? null;
@@ -188,8 +241,8 @@ export function previousCommand() {
 
 /** Step forward through history. Returns null once past the end, meaning "clear the line". */
 export function nextCommand() {
-  if (!wasm) return null;
-  const result = wasm.process_input(state, "_history_next");
+  if (!kernel) return null;
+  const result = kernel.process_input("_history_next");
   if (!result || !result.handled) return null;
   syncState(result.state);
   return result.lines?.[0]?.text ?? null;
@@ -197,14 +250,14 @@ export function nextCommand() {
 
 /** The inline completion to show beside the cursor, decided by the kernel. */
 export function suggestFor(input) {
-  if (!wasm) return "";
-  return wasm.suggest(state, input) || "";
+  if (!kernel) return "";
+  return kernel.suggest(input) || "";
 }
 
 /** Ask the kernel what a Tab press should do. */
 export function completeFor(input, tabCount) {
-  if (!wasm) return { action: "none", value: "", items: [] };
-  return wasm.complete(state, input, tabCount);
+  if (!kernel) return { action: "none", value: "", items: [] };
+  return kernel.complete(input, tabCount);
 }
 
 // Also make available globally for non-module context and debugging
@@ -215,6 +268,7 @@ window.terminalSystem = {
   syncColumns,
   initWasm,
   syncState,
+  setState,
   processWithWasm,
   rememberCommand,
   previousCommand,
@@ -223,9 +277,9 @@ window.terminalSystem = {
   completeFor,
   get wasm() { return wasm; },
   ping: () => {
-    if (!wasm) return "WASM not initialized";
+    if (!kernel) return "WASM not initialized";
     try {
-      const res = wasm.process_input(state, "ping");
+      const res = kernel.process_input("ping");
       return res?.lines?.[0]?.text || "No response from WASM";
     } catch (e) {
       return "WASM Error: " + e.message;

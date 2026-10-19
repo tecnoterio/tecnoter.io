@@ -19,6 +19,7 @@ use serde_wasm_bindgen::{from_value, to_value};
 use tecnoter_shell::state::LoginState;
 use tecnoter_shell::state::{Fortune, Page, Post, SystemState};
 use tecnoter_shell::WasmResponse;
+use tecnoter_web::Kernel;
 use wasm_bindgen_futures::JsFuture;
 use wasm_bindgen_test::*;
 use web_sys::window;
@@ -28,22 +29,40 @@ wasm_bindgen_test_configure!(run_in_browser);
 /// One shell session, so a later command can see what an earlier one left —
 /// the only way to test that a status, or the working directory, persists.
 struct Shell {
+    kernel: Kernel,
     state: SystemState,
 }
 
 impl Shell {
     fn new() -> Self {
-        Shell { state: fixture() }
+        // The browser gives the kernel its state once, at boot, and then only
+        // lines. The fixture goes in the same way.
+        let mut kernel = Kernel::new();
+        kernel
+            .patch(to_value(&fixture()).expect("the fixture serialises"))
+            .expect("the kernel takes the fixture");
+        Shell {
+            kernel,
+            state: fixture(),
+        }
     }
 
     /// Feed a line through the real export, exactly as the browser does.
     fn run(&mut self, line: &str) -> (Vec<String>, u8) {
-        let js = to_value(&self.state).expect("the state serialises");
-        let response = tecnoter_web::process_input(js, line);
+        let response = self.kernel.process_input(line);
         let parsed: WasmResponse = from_value(response).expect("the response deserialises");
         self.state = parsed.state.clone();
         let text = parsed.lines.iter().map(|l| l.text.clone()).collect();
         (text, self.state.last_exit)
+    }
+
+    /// Change the state the way a front door would, and send the result to the
+    /// kernel, since the kernel is what the next line runs against.
+    fn edit(&mut self, change: impl FnOnce(&mut SystemState)) {
+        change(&mut self.state);
+        self.kernel
+            .patch(to_value(&self.state).expect("the state serialises"))
+            .expect("the kernel takes the edit");
     }
 
     fn out(&mut self, line: &str) -> String {
@@ -172,7 +191,7 @@ fn a_listing_is_laid_out_at_the_width_the_shell_was_given() {
     // a terminal cannot lay out.
     let mut shell = Shell::new();
     for cols in [20usize, 40, 120] {
-        shell.state.cols = cols;
+        shell.edit(|s| s.cols = cols);
         let listing = shell.out("ls /");
         assert!(!listing.is_empty(), "nothing listed at {} columns", cols);
         for line in listing.lines() {
@@ -211,8 +230,7 @@ fn too_many_operands_are_refused() {
 #[wasm_bindgen_test]
 fn completion_comes_back_as_the_javascript_value_the_display_receives() {
     let shell = Shell::new();
-    let state = to_value(&shell.state).unwrap();
-    let json = js_sys::JSON::stringify(&tecnoter_web::complete(state, "whoa", 0))
+    let json = js_sys::JSON::stringify(&shell.kernel.complete("whoa", 0))
         .map(String::from)
         .unwrap_or_default();
     assert!(json.contains("\"action\":\"insert\""), "{}", json);
@@ -222,8 +240,7 @@ fn completion_comes_back_as_the_javascript_value_the_display_receives() {
 #[wasm_bindgen_test]
 fn the_inline_suggestion_is_answered_by_the_kernel() {
     let shell = Shell::new();
-    let state = to_value(&shell.state).unwrap();
-    assert_eq!(tecnoter_web::suggest(state, "whoa"), "mi");
+    assert_eq!(shell.kernel.suggest("whoa"), "mi");
 }
 
 #[wasm_bindgen_test]
@@ -296,7 +313,7 @@ async fn a_failure_that_arrives_late_is_still_reported() {
     page.slug = "gone".to_string();
     page.title = "Gone".to_string();
     page.url = "http://127.0.0.1:1".to_string();
-    shell.state.pages.push(page);
+    shell.edit(|s| s.pages.push(page));
 
     assert_eq!(
         shell.status("cat gone"),

@@ -95,7 +95,7 @@ Each phase leaves the site published and working; none requires rewriting everyt
 ### Phase 2: the core owns the state
 
 - [x] Split `tecnoter-core` and `tecnoter-web`. The core is `shell/` (`tecnoter-shell`) with no browser dependency; `web/` (`tecnoter-web`) holds the browser host and the WASM exports. The kernel reaches its surroundings through a `Host` trait
-- [ ] Exported `Kernel` object; `process_input` takes only the line
+- [x] Exported `Kernel` object; `process_input` takes only the line. The kernel holds the state; the browser sends fields it changes through `setState`, and no longer sends the whole state per keystroke
 - [ ] Single command registry (name, help, `man`, completion)
 - [x] `enum` for login and BBS states (`LoginState`, same wire names)
 - [ ] `enum Effect` instead of `_OPEN_URL_` and friends. Opening a URL is done: `social` returns an `Outcome`, and the browser gets an `openUrl` line. `_MATRIX_`-style instructions and `_history_*` dispatch are still strings

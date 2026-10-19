@@ -12,8 +12,7 @@
 use serde_wasm_bindgen::{from_value, to_value};
 use tecnoter_shell::host::{self, Host};
 use tecnoter_shell::render::{charset, screen_api};
-use tecnoter_shell::state::SystemState;
-use tecnoter_shell::{completer, shell, storage, WasmResponse};
+use tecnoter_shell::{kernel, storage, WasmResponse};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{Request, RequestInit, RequestMode, Response};
@@ -182,46 +181,53 @@ impl Host for Web {
     }
 }
 
-fn read_state(js_state: &JsValue) -> SystemState {
-    host::install(&WEB);
-    match from_value(js_state.clone()) {
-        Ok(s) => s,
-        Err(e) => {
-            web_sys::console::error_1(
-                &format!("WASM: Critical state deserialization failure: {}", e).into(),
-            );
-            SystemState::default()
+/// The kernel, as the browser holds it. The state lives in Rust; JavaScript sends
+/// a line and gets back the lines to show, and copies the state out only to keep
+/// its mirror current.
+#[wasm_bindgen]
+pub struct Kernel {
+    inner: kernel::Kernel,
+}
+
+#[wasm_bindgen]
+impl Kernel {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Kernel {
+        host::install(&WEB);
+        Kernel {
+            inner: kernel::Kernel::new(),
         }
     }
-}
 
-#[wasm_bindgen]
-pub fn process_input(js_state: JsValue, input: &str) -> JsValue {
-    host::install(&WEB);
-    let state = read_state(&js_state);
-    let result = shell::process_input(state, input);
+    /// Run one line. Returns `{ lines, state, handled }`.
+    pub fn process_input(&mut self, input: &str) -> JsValue {
+        host::install(&WEB);
+        let (lines, handled) = self.inner.process(input);
+        let response = WasmResponse {
+            lines,
+            state: self.inner.state().clone(),
+            handled,
+        };
+        to_value(&response).unwrap()
+    }
 
-    let response = WasmResponse {
-        lines: result.lines,
-        state: result.next_state,
-        handled: result.handled,
-    };
+    /// The inline completion shown next to the cursor while typing.
+    pub fn suggest(&self, input: &str) -> String {
+        self.inner.suggest(input)
+    }
 
-    to_value(&response).unwrap()
-}
+    /// Resolve a Tab press.
+    pub fn complete(&self, input: &str, tab_count: i32) -> JsValue {
+        to_value(&self.inner.complete(input, tab_count)).unwrap()
+    }
 
-/// The inline completion shown next to the cursor while typing.
-#[wasm_bindgen]
-pub fn suggest(js_state: JsValue, input: &str) -> String {
-    let state = read_state(&js_state);
-    completer::suggest(&state, input)
-}
-
-/// Resolve a Tab press.
-#[wasm_bindgen]
-pub fn complete(js_state: JsValue, input: &str, tab_count: i32) -> JsValue {
-    let state = read_state(&js_state);
-    to_value(&completer::complete(&state, input, tab_count)).unwrap()
+    /// Set the fields named in the object, and leave the rest alone.
+    pub fn patch(&mut self, fields: JsValue) -> Result<(), JsValue> {
+        host::install(&WEB);
+        let fields: serde_json::Value =
+            from_value(fields).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        self.inner.patch(fields).map_err(|e| JsValue::from_str(&e))
+    }
 }
 
 // The canvas renderer's front door. Separate from the shell's: the screen is a

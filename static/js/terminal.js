@@ -1,4 +1,4 @@
-import { state, syncState, initWasm, wasm } from './system.js';
+import { state, syncState, setState, initWasm, wasm, runKernel } from './system.js';
 
 /* -------------------------
    SESSIONS & LOGOUT
@@ -7,9 +7,9 @@ import { state, syncState, initWasm, wasm } from './system.js';
 let input, output, print, getPS1, updatePrompt, initUIElements, run, initListeners;
 
 function logout() {
-  state.loginState = "UNINITIALIZED";
-  state.currentUser = "guest";
-  state.cwd = "/";
+  setState({ loginState: "UNINITIALIZED" });
+  setState({ currentUser: "guest" });
+  setState({ cwd: "/" });
   if (updatePrompt) updatePrompt();
   if (output) output.innerHTML = "";
   if (print) print("Session terminated. Logging out...");
@@ -20,7 +20,7 @@ function logout() {
    BOOT SEQUENCE
 -------------------------- */
 async function boot() {
-  state.loginState = "BOOT";
+  setState({ loginState: "BOOT" });
   if (updatePrompt) updatePrompt();
   // readonly, not disabled: a disabled element loses focus, and focus
   // landing on <body> mid-boot is silent disorientation for anyone
@@ -30,7 +30,7 @@ async function boot() {
   const currentWasm = window.terminalSystem?.wasm || wasm;
 
   if (currentWasm) {
-    const response = currentWasm.process_input(state, "_boot");
+    const response = runKernel("_boot");
     if (response && response.handled) {
       const hasHash = !!window.location.hash;
       const delay = hasHash ? 50 : 150;
@@ -78,7 +78,7 @@ async function simulateTyping(text) {
 }
 
 function startLoginProcess() {
-  state.loginState = "LOGIN";
+  setState({ loginState: "LOGIN" });
   if (updatePrompt) updatePrompt();
   if (input) {
     input.readOnly = false;
@@ -139,13 +139,13 @@ async function handleLogin(user) {
 
   if (state.loginState === "LOGIN") {
     if (!username) return;
-    state.loginState = "AUTHENTICATING";
+    setState({ loginState: "AUTHENTICATING" });
     if (updatePrompt) updatePrompt();
     if (input) input.value = "";
 
     const currentWasm = window.terminalSystem?.wasm || wasm;
     if (currentWasm) {
-      const response = currentWasm.process_input(state, `_login ${username}`);
+      const response = runKernel(`_login ${username}`);
       if (response && response.handled) {
         for (const lineObj of response.lines) {
           if (print) print(lineObj.text, lineObj.lineType);
@@ -171,14 +171,17 @@ async function handleLogin(user) {
         }
       }
     } else {
-        state.currentUser = username;
+        setState({ currentUser: username });
         finishLogin();
     }
   }
 }
 
 function finishLogin() {
-  state.loginState = "PROMPT";
+  setState({ loginState: "PROMPT" });
+  // Draw the prompt now. The MOTD below prints after an import, and the prompt
+  // should not wait for it.
+  if (updatePrompt) updatePrompt();
   
   if (input) {
     input.value = "";
@@ -242,11 +245,11 @@ function initTerminal() {
   fetch((window.SITE_BASE || "") + "/index.json")
     .then(r => r.json())
     .then(data => {
-      state.posts = data.posts || [];
-      state.pages = data.pages || [];
-      state.socials = data.socials || window.siteSocial || [];
-      state.fortunes = data.fortunes || window.siteFortunes || [];
-      state.systemInfo = data.systemInfo || state.systemInfo;
+      setState({ posts: data.posts || [] });
+      setState({ pages: data.pages || [] });
+      setState({ socials: data.socials || window.siteSocial || [] });
+      setState({ fortunes: data.fortunes || window.siteFortunes || [] });
+      setState({ systemInfo: data.systemInfo || state.systemInfo });
 
       // No virtual filesystem is built here. `fs.rs` derives the directory
       // tree from the state the kernel already has, so a second copy here was

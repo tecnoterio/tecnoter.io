@@ -1,4 +1,4 @@
-import { state, rememberCommand, previousCommand, nextCommand, suggestFor, completeFor } from './system.js';
+import { state, setState, rememberCommand, previousCommand, nextCommand, suggestFor, completeFor } from './system.js';
 import { input, print, getPS1, suggestionElement } from './ui.js';
 import { populateHubPosts } from './fbui.js';
 
@@ -198,7 +198,7 @@ export function initListeners(handlers) {
   let currentDebugRotation = 0;
   debugKnob?.addEventListener('click', () => {
     const knobEl = document.getElementById('knob-debug');
-    state.debugMode = !state.debugMode;
+    setState({ debugMode: !state.debugMode });
     currentDebugRotation = state.debugMode ? 45 : 0;
     if (knobEl) {
         knobEl.style.transform = `rotate(${currentDebugRotation}deg)`;
@@ -236,7 +236,7 @@ export function initListeners(handlers) {
 
       if (state.loginState === "BBS_PAUSE") {
         e.preventDefault();
-        state.loginState = "BBS_MAIN";
+        setState({ loginState: "BBS_MAIN" });
         import('./bbs.js').then(m => m.showBBSMainMenu());
         return;
       }

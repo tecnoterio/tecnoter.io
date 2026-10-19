@@ -227,10 +227,10 @@ test('display', { concurrency: false }, async (t) => {
       // saying "Password: ", so it was shown on screen and spoken aloud.
       const result = await onPage('/', async () => {
         await bootTerminal();
-        window.terminalSystem.state.loginState = 'PASSWORD';
+        window.terminalSystem.setState({ loginState: 'PASSWORD' });
         window.terminalUI.updatePrompt();
         const masked = document.getElementById('input').type;
-        window.terminalSystem.state.loginState = 'PROMPT';
+        window.terminalSystem.setState({ loginState: 'PROMPT' });
         window.terminalUI.updatePrompt();
         return { masked, plain: document.getElementById('input').type };
       });

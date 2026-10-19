@@ -285,6 +285,7 @@ dependencies = [
  "js-sys",
  "serde",
  "serde-wasm-bindgen",
+ "serde_json",
  "tecnoter-shell",
  "wasm-bindgen",
  "wasm-bindgen-futures",
