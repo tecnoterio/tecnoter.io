@@ -60,13 +60,19 @@ pub(crate) mod cli {
     ) {
         // Only paths can be served locally. A real URL has no local file, and
         // there is no HTTP client here that would not drag in a TLS stack.
+        // Recorded in PENDING like a local read: `tt` waits for every pending
+        // read, and this one has to be waited for too, or the process exits before
+        // the reason is printed and before the status is recorded.
         if url.contains("://") {
-            std::thread::spawn(move || {
+            let handle = std::thread::spawn(move || {
                 on_err(format!(
                     "no network transport in this build ({} not fetched)",
                     url
                 ));
             });
+            if let Ok(mut pending) = PENDING.lock() {
+                pending.push(handle);
+            }
             return;
         }
 
@@ -107,3 +113,27 @@ pub(crate) mod cli {
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use cli::{flush, set_local_root};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_fetch_of_a_url_is_waited_for_before_the_process_can_exit() {
+        // `tt` calls flush after each line. A URL has no local file, so its failure
+        // is reported from a thread, and that thread must be one flush waits for.
+        let (tx, rx) = std::sync::mpsc::channel();
+        get_text(
+            "https://example.invalid/x".to_string(),
+            |_| {},
+            move |reason| {
+                let _ = tx.send(reason);
+            },
+        );
+        cli::flush();
+        let reason = rx
+            .try_recv()
+            .expect("flush returned before the failure was reported");
+        assert!(reason.contains("no network transport"), "{}", reason);
+    }
+}
