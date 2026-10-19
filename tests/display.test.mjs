@@ -241,6 +241,10 @@ test('display', { concurrency: false }, async (t) => {
     await t.test('a note the visitor writes reaches their own storage', async () => {
       const result = await onPage('/', async () => {
         await bootTerminal();
+        // The login state is set before the MOTD prints, and the MOTD prints
+        // after that. Typing before the prompt is drawn put MOTD text into the
+        // file. A visitor waits for the prompt, so the test does too.
+        for (let i = 0; i < 150 && !document.getElementById('prompt').textContent; i++) await sleep(100);
         const input = document.getElementById('input');
         await press('edit display-test.txt');
         await press('a line kept in the browser');

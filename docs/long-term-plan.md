@@ -117,9 +117,9 @@ Each phase leaves the site published and working; none requires rewriting everyt
 ### Phase 4: first-class fallback
 
 - [ ] The Zola site works fully without JS: navigation, posts, tags, contact
-- [ ] Semantic HTML, a single navigation, no `javascript:void(0)` or `alert()`
+- [x] No `javascript:void(0)` or `alert()` in live templates or JS. Semantic HTML and a single navigation are not checked yet
 - [ ] Accessible terminal: output with `aria-live`, visible focus, a shortcut to HUB mode
-- [ ] `prefers-reduced-motion` turns off flicker, animated scanlines and simulated typing
+- [ ] `prefers-reduced-motion` turns off flicker, animated scanlines and simulated typing. Flicker, scanlines, the cursor and the knob pulse are off; simulated typing is not checked
 - [ ] Brand fonts (Space Grotesk, JetBrains Mono) self-hosted as woff2
 - [ ] w3m or Lynx check in CI
 

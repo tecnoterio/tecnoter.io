@@ -727,7 +727,18 @@ body.mode-green ::selection { background: #00ff6666; color: #fff; }
     animation: none !important;
   }
   .strong-flicker { display: none !important; }
+  /* The knob labels pulse while the terminal is on. */
+  .control-label { animation: none !important; }
   * { transition-duration: 0.01ms !important; }
+}
+
+/* Keyboard focus had no style at all, so tabbing through the page showed
+   nothing. Show it, in the text colour, on controls only, so a mouse click
+   does not draw an outline. */
+a:focus-visible, button:focus-visible, input:focus-visible,
+.hub-link:focus-visible, .retro-btn:focus-visible, .cmd-btn:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }
 
 /* A canvas cannot be recoloured by forced-colors, so the display keeps real
