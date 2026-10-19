@@ -4,6 +4,7 @@ resources/_gen/
 # Rust/WASM build
 shell/target/
 shell/pkg/
+web/target/
 
 # OS
 .DS_Store
