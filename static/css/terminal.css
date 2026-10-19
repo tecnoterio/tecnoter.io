@@ -734,8 +734,10 @@ body.mode-green ::selection { background: #00ff6666; color: #fff; }
 
 /* Keyboard focus had no style at all, so tabbing through the page showed
    nothing. Show it, in the text colour, on controls only, so a mouse click
-   does not draw an outline. */
-a:focus-visible, button:focus-visible, input:focus-visible,
+   does not draw an outline. The terminal's own input is left out: it takes
+   focus when the page loads, so an outline there is a permanent box around the
+   prompt. Its caret already shows where focus is. */
+a:focus-visible, button:focus-visible,
 .hub-link:focus-visible, .retro-btn:focus-visible, .cmd-btn:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;
