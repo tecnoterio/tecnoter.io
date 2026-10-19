@@ -91,9 +91,12 @@ jobs:
       - name: Build site
         env:
           TECNOTER_BASE: ${{ github.event_name == 'pull_request' && format('/{0}/pr-{1}', github.event.repository.name, github.event.pull_request.number) || '' }}
+        # The generator writes into static/, which zola copies, so it has to run
+        # first. It used to run after, and the build published whatever generated
+        # JSON was committed.
         run: |
-          zola build
           python3 scripts/zola/build-index-json.py .
+          zola build
           python3 scripts/zola/check-parity.py .
 
       - name: WASM size budget
