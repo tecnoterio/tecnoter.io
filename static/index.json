@@ -43,7 +43,7 @@
       "title": "Our Story",
       "slug": "bio",
       "url": "/pages/bio/",
-      "date": "0001-01-01",
+      "date": "",
       "tags": [],
       "categories": []
     },
@@ -51,7 +51,7 @@
       "title": "System Statistics",
       "slug": "stats",
       "url": "/pages/stats/",
-      "date": "0001-01-01",
+      "date": "",
       "tags": [],
       "categories": []
     },
@@ -59,7 +59,7 @@
       "title": "Technical Expertise",
       "slug": "skills",
       "url": "/pages/skills/",
-      "date": "0001-01-01",
+      "date": "",
       "tags": [],
       "categories": []
     },
@@ -67,7 +67,7 @@
       "title": "Contact Protocol",
       "slug": "contact",
       "url": "/pages/contact/",
-      "date": "0001-01-01",
+      "date": "",
       "tags": [],
       "categories": []
     },
@@ -75,7 +75,7 @@
       "title": "Our Vision",
       "slug": "vision",
       "url": "/pages/vision/",
-      "date": "0001-01-01",
+      "date": "",
       "tags": [],
       "categories": []
     },
@@ -83,7 +83,7 @@
       "title": "Our Services",
       "slug": "services",
       "url": "/pages/services/",
-      "date": "0001-01-01",
+      "date": "",
       "tags": [],
       "categories": []
     }

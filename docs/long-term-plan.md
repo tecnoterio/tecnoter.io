@@ -84,11 +84,11 @@ Each phase leaves the site published and working; none requires rewriting everyt
 
 ### Phase 1: safety net
 
-- [ ] `cargo fmt`, `clippy` and `cargo test` in CI
+- [ ] `cargo fmt`, `clippy` and `cargo test` in CI (`cargo test` runs in `make test`; fmt fails on nearly every file and clippy reports 25 warnings, so neither is a gate yet)
 - [ ] Browser tests with Playwright: terminal mode, HUB mode, no JS, and the preview path
-- [ ] Size budget in CI (gzipped WASM and hand-written JS)
-- [ ] Release profile with `opt-level = "z"`, `lto = true`, `codegen-units = 1`, `panic = "abort"` and `wasm-opt -Oz`
-- [ ] Clean `index.json`: decode HTML entities and use real page dates
+- [x] Size budget in CI: gzipped WASM at most 150 KB (`make size-budget`). Hand-written JS is not budgeted yet; it is 44 KB and Phase 3 removes most of it
+- [x] Release profile: `opt-level = "z"`, `lto = true`, `codegen-units = 1`, `wasm-opt -Oz`. `panic = "abort"` is left out on purpose; it saved 29 bytes gzipped (see `shell/Cargo.toml`)
+- [x] Clean `index.json`: entities decoded in the converter. Pages have no date in front matter, so they carry an empty date and `ls -l` shows `-`, not a made-up date
 
 **Done when:** a PR that breaks either mode turns CI red.
 

@@ -1,4 +1,4 @@
-.PHONY: help build serve dev build-content clean build-wasm accept-content preview test test-kernel shell spike font
+.PHONY: help build serve dev build-content clean build-wasm size-budget accept-content preview test test-kernel shell spike font
 
 help:
 	@echo "tecnoterio - Zola + Rust/WASM"
@@ -60,6 +60,15 @@ build-wasm:
 	else \
 	  echo "  wasm        skipped wasm-opt (binaryen not installed)"; \
 	fi
+
+# The WASM kernel is shipped to every visitor on every page that runs a shell,
+# so its size is a budget. Measured as gzip, which is what the browser downloads.
+# Run after build-wasm. The limit is 150 KB; the current build is well under it.
+WASM_BUDGET = 153600
+size-budget:
+	@gz=$$(gzip -9c $(WASM_SRC) | wc -c); \
+	echo "  wasm        $$gz bytes gzipped (budget $(WASM_BUDGET))"; \
+	if [ $$gz -gt $(WASM_BUDGET) ]; then echo "  wasm        over budget"; exit 1; fi
 
 # `make build` fails when content changes, because the parity reference is a
 # snapshot rather than a live comparison. Run this to accept the new baseline.

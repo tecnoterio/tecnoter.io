@@ -3,6 +3,8 @@
   "slug": "hello-world",
   "date": "2026-01-03",
   "content": "",
-  "tags": ["intro","hugo"]
+  "tags": [
+    "intro",
+    "hugo"
+  ]
 }
-

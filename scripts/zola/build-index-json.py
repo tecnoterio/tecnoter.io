@@ -7,6 +7,7 @@ data feed is built here from the same Markdown source Zola renders.
 Usage: python3 scripts/build-index-json.py [site_root]
 """
 
+import html
 import json
 import os
 import pathlib
@@ -100,7 +101,7 @@ def collect(section: str) -> list:
                 "title": front.get("title", path.stem),
                 "slug": slug_for(front, path),
                 "url": f"{BASE}/{section}/{slug_for(front, path)}/",
-                "date": str(front.get("date", "0001-01-01"))[:10],
+                "date": str(front.get("date", ""))[:10],
                 "tags": front.get("tags", []),
                 "categories": front.get("categories", []),
             }
@@ -226,11 +227,12 @@ def to_plain_text(body: str) -> str:
         )
     text = "\n".join(lines_out)
 
-    # Hugo's .Plain passes HTML entities through, and its smartypants pass turns
-    # a straight apostrophe between words into &rsquo;. Reproduce both, then
-    # escape any bare ampersand the way HTML rendering would.
-    text = re.sub(r"(?<=\w)'(?=\w)", "&rsquo;", text)
-    return re.sub(r"&(?![A-Za-z]+;|#[0-9]+;)", "&amp;", text)
+    # Decode entities once, here, so the JSON carries characters and the
+    # display never has to guess. Hugo's smartypants pass turned a straight
+    # apostrophe between words into a typographic one; keep that, as the real
+    # character rather than an entity.
+    text = html.unescape(text)
+    return re.sub(r"(?<=\w)'(?=\w)", "\u2019", text)
 
 
 def body_of(path: pathlib.Path) -> str:
@@ -273,7 +275,7 @@ def write_page_json(section: str) -> int:
                 {
                     "title": front.get("title", path.stem),
                     "slug": slug,
-                    "date": str(front.get("date", "0001-01-01"))[:10],
+                    "date": str(front.get("date", ""))[:10],
                     "content": body_of(path),
                     "tags": front.get("tags", []),
                 },

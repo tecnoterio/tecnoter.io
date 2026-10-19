@@ -2,6 +2,11 @@ use crate::fs;
 use crate::state::SystemState;
 
 pub fn format_date(date_str: &str) -> String {
+    // Pages carry no date in their front matter. Say so, rather than printing a
+    // made-up one.
+    if date_str.is_empty() {
+        return "-".to_string();
+    }
     let parts: Vec<&str> = date_str.split('-').collect();
     if parts.len() < 3 {
         return date_str.to_string();
@@ -273,5 +278,11 @@ mod tests {
         let out = handle(&state, vec!["-l", "/posts"]);
         assert!(out.contains("hello [rust]"), "{}", out);
         assert!(out.contains("Jan 03 2026"), "{}", out);
+    }
+
+    #[test]
+    fn a_page_without_a_date_shows_a_dash_not_a_made_up_one() {
+        assert_eq!(format_date(""), "-");
+        assert_eq!(format_date("2026-01-03"), "Jan 03 2026");
     }
 }

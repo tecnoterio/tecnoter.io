@@ -76,13 +76,16 @@ jobs:
       - name: Setup wasm-pack
         uses: jetli/wasm-pack-action@v0.4.0
 
+      # `make build-wasm` runs wasm-opt when it is installed. CI used to call
+      # wasm-pack directly, so the deployed kernel was never size-optimised.
+      - name: Install binaryen
+        run: sudo apt-get install -y binaryen
+
       # Output goes to static/ so the Zola build copies it into public/ with
       # everything else. zola build clears public/, so building straight into
       # it would be undone on the next run.
       - name: Build WASM
-        run: |
-          cd shell
-          wasm-pack build --target web --no-default-features --out-dir ../static/js/wasm
+        run: make build-wasm
 
       - name: Build site
         env:
@@ -91,6 +94,9 @@ jobs:
           zola build
           python3 scripts/zola/build-index-json.py .
           python3 scripts/zola/check-parity.py .
+
+      - name: WASM size budget
+        run: make size-budget
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4

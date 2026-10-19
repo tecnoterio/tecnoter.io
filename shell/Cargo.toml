@@ -57,7 +57,7 @@ wasm-bindgen-test = "0.3"
 js-sys = "0.3"
 
 [profile.release]
-opt-level = "s"
+opt-level = "z"
 # The kernel is the largest asset this site ships, on every page that runs a
 # shell. These two cost build time and nothing at runtime. Measured: together
 # with the `wasm-opt` pass in the Makefile they take the binary from 338,120 to

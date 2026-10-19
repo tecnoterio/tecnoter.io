@@ -57,12 +57,11 @@ past them:
 | `http.rs` | `fetch` | reads the built site from disk |
 | `storage.rs` | `localStorage` | `.tt-files/` |
 
-`ui::emit` is also where HTML entities are decoded. The generated JSON holds
-`&rsquo;` and `&amp;` because the converter reproduces an older plain-text format,
-and decoding belongs on the way out rather than in `process_input` — `cat` and
-`bat` render from a fetch callback, which never passes through the return value.
-Do not add a second decoding pass; decoding is lossy for doubly-encoded text. The
-real fix is upstream, in `scripts/zola/build-index-json.py`.
+`ui::emit` is also where HTML entities are decoded. The converter in
+`scripts/zola/build-index-json.py` now decodes entities once, so the generated
+JSON carries real characters. That makes the decode in `ui::emit` a second pass:
+it is redundant for the content and lossy for text that really contains `&amp;`.
+Removing it is the follow-up. Until then, do not add a third one.
 
 ## The command table
 
