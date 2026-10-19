@@ -290,6 +290,40 @@ test('display', { concurrency: false }, async (t) => {
     // from went unnoticed: press Tab and the completed line still had the old
     // remainder drawn after it. These read `#suggestion` directly, which
     // nothing did before.
+    await t.test('the ghost starts where the next typed character would go', async () => {
+      // The cursor is a box the width of one character, and the ghost follows it.
+      // Both must sit on the column the next character would take, or the ghost
+      // reads as one character too far right.
+      const result = await onPage('/', async () => {
+        await bootTerminal();
+        const input = document.getElementById('input');
+        input.value = 'whoa';
+        input.style.width = '4ch';
+        input.dispatchEvent(new Event('input'));
+        await sleep(200);
+        const rect = (el) => el.getBoundingClientRect();
+        const style = getComputedStyle(input);
+        const probe = document.createElement('span');
+        probe.textContent = '0'.repeat(10);
+        probe.style.cssText = `font:${style.font};position:absolute;visibility:hidden;white-space:pre`;
+        document.body.appendChild(probe);
+        const charWidth = rect(probe).width / 10;
+        probe.remove();
+        return {
+          textEnd: rect(input).left + parseFloat(style.paddingLeft) + 4 * charWidth,
+          cursorLeft: rect(document.getElementById('cursor')).left,
+          ghostLeft: rect(document.getElementById('suggestion')).left,
+          ghost: document.getElementById('suggestion').textContent,
+          charWidth,
+        };
+      });
+      assert.ok(result.ghost.length > 0, 'no ghost was drawn to measure');
+      assert.ok(Math.abs(result.cursorLeft - result.textEnd) <= 3,
+        `the cursor starts at ${result.cursorLeft}, the typed text ends at ${result.textEnd} (char ${result.charWidth})`);
+      assert.ok(Math.abs(result.ghostLeft - result.cursorLeft) <= 3,
+        `the ghost starts at ${result.ghostLeft}, but typing continues at ${result.cursorLeft}`);
+    });
+
     await t.test('the inline suggestion shows the remainder and Tab clears it', async () => {
       const result = await onPage('/', async () => {
         await bootTerminal();

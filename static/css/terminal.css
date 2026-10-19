@@ -233,7 +233,10 @@ input:focus ~ #cursor {
   color: #ffb000;
   opacity: 0.3;
   pointer-events: none;
-  margin-left: 2px;
+  /* The cursor is one character wide and already holds the next column, so the
+     ghost starts on the cursor's left edge rather than after it. Without this
+     the ghost began a whole character to the right of where typing continues. */
+  margin-left: -1ch;
 }
 
 body.mode-green #suggestion { color: #00ff66; }
