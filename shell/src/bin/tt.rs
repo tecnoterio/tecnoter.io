@@ -21,7 +21,7 @@ use std::process::ExitCode;
 use tecnoter_shell::state::LoginState;
 
 use tecnoter_shell::shell;
-use tecnoter_shell::state::{Fortune, Page, Post, Social, SystemInfo, SystemState};
+use tecnoter_shell::state::SystemState;
 
 const DEFAULT_STATE: &str = "public/index.json";
 
@@ -239,89 +239,15 @@ fn fail(message: &str) -> ExitCode {
 }
 
 /// Load the site's generated content. The JSON is the same file the browser
-/// loads, so the shell sees identical state in both places.
+/// loads, and it goes through the same `Kernel::load_index`, so the shell sees
+/// identical state in both places. This used to be a field-by-field copy of that
+/// mapping, which did not learn about new fields such as the art list.
 fn load_state(path: &PathBuf) -> Result<SystemState, String> {
     let raw = std::fs::read_to_string(path)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    let json: serde_json::Value = serde_json::from_str(&raw)
-        .map_err(|e| format!("{} is not valid JSON: {e}", path.display()))?;
-
-    let mut state = SystemState::default();
-
-    state.posts = list(&json, "posts")
-        .into_iter()
-        .map(|item| Post {
-            title: text(&item, "title"),
-            slug: text(&item, "slug"),
-            url: text(&item, "url"),
-            date: text(&item, "date"),
-            tags: strings(&item, "tags"),
-            categories: strings(&item, "categories"),
-        })
-        .collect();
-
-    state.pages = list(&json, "pages")
-        .into_iter()
-        .map(|item| Page {
-            title: text(&item, "title"),
-            slug: text(&item, "slug"),
-            url: text(&item, "url"),
-            date: text(&item, "date"),
-            tags: strings(&item, "tags"),
-            categories: strings(&item, "categories"),
-        })
-        .collect();
-
-    state.socials = list(&json, "socials")
-        .into_iter()
-        .map(|item| Social {
-            name: text(&item, "name"),
-            url: text(&item, "url"),
-        })
-        .collect();
-
-    state.fortunes = list(&json, "fortunes")
-        .into_iter()
-        .map(|item| Fortune {
-            text: text(&item, "text"),
-        })
-        .collect();
-
-    if let Some(info) = json.get("systemInfo") {
-        state.system_info = SystemInfo {
-            uptime: text(info, "uptime"),
-            load_average: text(info, "loadAverage"),
-            motd_suggestion: text(info, "motdSuggestion"),
-            node_name: text(info, "nodeName"),
-            current_date: text(info, "currentDate"),
-            bio: text(info, "bio"),
-        };
-    }
-
-    Ok(state)
-}
-
-fn list(json: &serde_json::Value, key: &str) -> Vec<serde_json::Value> {
-    json.get(key)
-        .and_then(|v| v.as_array())
-        .cloned()
-        .unwrap_or_default()
-}
-
-fn text(item: &serde_json::Value, key: &str) -> String {
-    item.get(key)
-        .and_then(|v| v.as_str())
-        .unwrap_or_default()
-        .to_string()
-}
-
-fn strings(item: &serde_json::Value, key: &str) -> Vec<String> {
-    item.get(key)
-        .and_then(|v| v.as_array())
-        .map(|a| {
-            a.iter()
-                .filter_map(|v| v.as_str().map(str::to_string))
-                .collect()
-        })
-        .unwrap_or_default()
+    let mut kernel = tecnoter_shell::kernel::Kernel::new();
+    kernel
+        .load_index(&raw)
+        .map_err(|e| format!("{} is not valid content: {e}", path.display()))?;
+    Ok(kernel.state().clone())
 }

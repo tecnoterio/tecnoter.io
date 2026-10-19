@@ -1,19 +1,14 @@
 //! ANSI art, fetched and stripped in the kernel. It used to be a JavaScript
 //! module that escaped HTML, stripped escapes, and printed.
+//!
+//! The art is the site's own, in `static/ansi/`, listed in `index.json` by the
+//! converter. It used to come from six third-party repositories, and every one of
+//! them disappeared, so the command failed for every visitor.
 
 use crate::http;
 use crate::rng;
 use crate::state::SystemState;
 use crate::ui;
-
-const SOURCES: [&str; 6] = [
-    "https://raw.githubusercontent.com/lwlsn/ascii-art/master/ansi-art/a-team.ans",
-    "https://raw.githubusercontent.com/tehmaze/ansimple/master/examples/logo.ans",
-    "https://raw.githubusercontent.com/atdt/ansilove/master/examples/example.ans",
-    "https://raw.githubusercontent.com/mnsantos/asciiart/master/test.ans",
-    "https://raw.githubusercontent.com/JohnW-CS/ANSI-Art/master/ANSI/JW-LOGO.ANS",
-    "https://raw.githubusercontent.com/textfiles/artwork/master/ansi/UNIX.ANS",
-];
 
 /// Strip CSI/SGR sequences. The art is printed as text, so colour codes would
 /// otherwise show up as literal escape characters.
@@ -108,20 +103,45 @@ pub fn strip_escapes(text: &str) -> String {
     out
 }
 
-pub fn handle(state: &SystemState, _args: Vec<&str>) -> String {
-    let url = SOURCES[rng::pick(SOURCES.len()).unwrap_or(0)].to_string();
-    let debug_mode = state.debug_mode;
+/// Which piece to show: the one named, or a random one. An error names what was
+/// asked for, and the pieces there are.
+pub fn choose<'a>(
+    state: &'a SystemState,
+    name: Option<&str>,
+) -> Result<&'a crate::state::Art, String> {
+    if state.art.is_empty() {
+        return Err("ansi: no art in this build".to_string());
+    }
+    match name {
+        Some(wanted) => state
+            .art
+            .iter()
+            .find(|art| art.name.eq_ignore_ascii_case(wanted))
+            .ok_or_else(|| {
+                let known: Vec<&str> = state.art.iter().map(|a| a.name.as_str()).collect();
+                format!(
+                    "ansi: {}: no such piece (known: {})",
+                    wanted,
+                    known.join(", ")
+                )
+            }),
+        None => Ok(&state.art[rng::pick(state.art.len()).unwrap_or(0)]),
+    }
+}
 
-    ui::say(&format!("Fetching ANSI art from: {}...", url));
+/// Fetch the piece and print it. Returns the error text if there was nothing to
+/// fetch; a failed fetch reports later, from the callback.
+pub fn handle(state: &SystemState, args: Vec<&str>) -> Result<String, String> {
+    let art = choose(state, args.first().copied())?;
+    let url = art.url.clone();
+    let debug_mode = state.debug_mode;
 
     http::get_text(
         url,
         move |body| {
             // Plain text with a line type, no markup. The display writes with
-            // `textContent`, which cannot execute anything, so an art file from
-            // a remote host needs no escaping — and no escaping means no chance
-            // of forgetting it in a later edit.
-            ui::emit(&strip_escapes(&body), "ansi-art");
+            // `textContent`, which cannot execute anything.
+            ui::emit(strip_escapes(&body).trim_end_matches('\n'), "ansi-art");
         },
         move |reason| {
             if debug_mode {
@@ -135,12 +155,79 @@ pub fn handle(state: &SystemState, _args: Vec<&str>) -> String {
         },
     );
 
-    String::new()
+    Ok(String::new())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn state_with_art() -> SystemState {
+        let mut state = SystemState::default();
+        for name in ["crt", "floppy"] {
+            state.art.push(crate::state::Art {
+                name: name.to_string(),
+                url: format!("/ansi/{}.ans", name),
+            });
+        }
+        state
+    }
+
+    #[test]
+    fn a_named_piece_is_chosen_by_name_whatever_its_case() {
+        assert_eq!(
+            choose(&state_with_art(), Some("FLOPPY")).unwrap().url,
+            "/ansi/floppy.ans"
+        );
+    }
+
+    #[test]
+    fn a_random_piece_is_one_the_site_has() {
+        let state = state_with_art();
+        let url = &choose(&state, None).unwrap().url;
+        assert!(url.starts_with("/ansi/"), "{}", url);
+    }
+
+    #[test]
+    fn an_unknown_name_lists_the_pieces_there_are() {
+        let problem = choose(&state_with_art(), Some("zork")).unwrap_err();
+        assert!(
+            problem.contains("zork") && problem.contains("crt, floppy"),
+            "{}",
+            problem
+        );
+    }
+
+    #[test]
+    fn no_art_is_said_plainly() {
+        assert_eq!(
+            choose(&SystemState::default(), None).unwrap_err(),
+            "ansi: no art in this build"
+        );
+    }
+
+    /// The art is drawn only with characters the terminal font has a glyph for,
+    /// so the canvas renderer never draws a missing-glyph box in the middle of it.
+    #[test]
+    fn the_shipped_art_uses_only_characters_the_font_has() {
+        let charset = crate::render::charset::terminal_charset();
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../static/ansi");
+        let mut checked = 0;
+        for entry in std::fs::read_dir(&dir).expect("static/ansi exists") {
+            let path = entry.unwrap().path();
+            let text = strip_escapes(&std::fs::read_to_string(&path).unwrap());
+            for ch in text.chars().filter(|c| *c != '\n') {
+                assert!(
+                    charset.contains(&ch),
+                    "{:?} in {} has no glyph",
+                    ch,
+                    path.display()
+                );
+            }
+            checked += 1;
+        }
+        assert!(checked > 0, "no art was checked");
+    }
 
     #[test]
     fn colour_sequences_are_removed() {

@@ -43,12 +43,12 @@ impl Kernel {
     }
 
     /// Load the site's content from its `index.json`, the text the browser
-    /// fetched. The posts, pages, socials, fortunes and system information come
-    /// from it; anything else in the object is ignored.
+    /// fetched. The posts, pages, socials, fortunes, system information and art
+    /// list come from it; anything else in the object is ignored.
     pub fn load_index(&mut self, json: &str) -> Result<(), String> {
         let index: serde_json::Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
         let mut content = serde_json::Map::new();
-        for key in ["posts", "pages", "socials", "fortunes", "systemInfo"] {
+        for key in ["posts", "pages", "socials", "fortunes", "systemInfo", "art"] {
             if let Some(value) = index.get(key) {
                 content.insert(key.to_string(), value.clone());
             }
@@ -119,11 +119,13 @@ mod tests {
             .load_index(
                 r#"{"posts":[{"slug":"a","title":"A","url":"/posts/a/","date":"2026-01-01"}],
                     "pages":[],"socials":[],"fortunes":[],"systemInfo":{"nodeName":"x"},
+                    "art":[{"name":"crt","url":"/ansi/crt.ans"}],
                     "tabCount":9}"#,
             )
             .unwrap();
         assert_eq!(kernel.state().posts.len(), 1);
         assert_eq!(kernel.state().system_info.node_name, "x");
+        assert_eq!(kernel.state().art.len(), 1);
     }
 
     #[test]

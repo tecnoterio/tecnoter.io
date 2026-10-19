@@ -291,6 +291,20 @@ def write_page_json(section: str) -> int:
     return written
 
 
+def collect_art() -> list:
+    """The ANSI art the site serves, for the `ansi` command.
+
+    The art lives in static/ansi/, so it is published with the site and fetched
+    from the same origin. It used to be fetched from six third-party repositories,
+    every one of which has since disappeared.
+    """
+    directory = SITE / "static" / "ansi"
+    return [
+        {"name": path.stem, "url": f"{BASE}/ansi/{path.name}"}
+        for path in sorted(directory.glob("*.ans"))
+    ]
+
+
 def main() -> int:
     config = load_toml(SITE / "zola.toml")
     extra = config.get("extra", {})
@@ -313,6 +327,7 @@ def main() -> int:
         "socials": extra.get("socials", []),
         "fortunes": load_toml(DATA / "fortunes.toml").get("fortunes", []),
         "systemInfo": system_info,
+        "art": collect_art(),
     }
 
     OUT.parent.mkdir(parents=True, exist_ok=True)

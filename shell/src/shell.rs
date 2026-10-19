@@ -881,15 +881,17 @@ fn dispatch(mut state: SystemState, input: &str) -> ProcessResult {
                 status: None,
             }
         }
-        "ansi" => {
-            let _ = commands::ansi::handle(&state, cmd_parts[1..].to_vec());
-            ProcessResult {
+        "ansi" => match commands::ansi::handle(&state, cmd_parts[1..].to_vec()) {
+            // The art prints from the fetch callback; a failed fetch reports its
+            // status then, through defer_status.
+            Ok(_) => ProcessResult {
                 lines: vec![],
                 next_state: state,
                 handled: true,
-                status: None,
-            }
-        }
+                status: Some(status::OK),
+            },
+            Err(problem) => ProcessResult::failing(problem, state, status::ERROR),
+        },
         "exit" => ProcessResult {
             lines: vec![WasmLine {
                 text: "exit".to_string(),

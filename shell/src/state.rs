@@ -42,6 +42,15 @@ pub struct Social {
     pub url: String,
 }
 
+/// One piece of ANSI art the site serves, from `static/ansi/`.
+#[derive(Serialize, Deserialize, Clone, Default, Debug)]
+pub struct Art {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub url: String,
+}
+
 #[derive(Serialize, Deserialize, Clone, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Fortune {
@@ -191,6 +200,8 @@ pub struct SystemState {
     pub pages: Vec<Page>,
     #[serde(default)]
     pub socials: Vec<Social>,
+    #[serde(default)]
+    pub art: Vec<Art>,
     #[serde(default)]
     pub fortunes: Vec<Fortune>,
     #[serde(default)]
@@ -343,6 +354,7 @@ impl Default for SystemState {
             posts: Vec::new(),
             pages: Vec::new(),
             socials: Vec::new(),
+            art: Vec::new(),
             fortunes: Vec::new(),
             system_info: SystemInfo::default(),
             version: "2.0.26-LNX".to_string(),
