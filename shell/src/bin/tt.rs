@@ -158,7 +158,13 @@ fn run_line(state: &mut SystemState, line: &str) -> SystemState {
     // here keeps the output in the order the commands were given.
     tecnoter_shell::http::flush();
 
-    result.next_state
+    // A fetch that failed reports its status here, after the wait, so the exit
+    // code of `tt "curl <bad>"` is the failure rather than zero.
+    let mut next = result.next_state;
+    if let Some(code) = tecnoter_shell::shell::take_deferred() {
+        next.last_exit = code;
+    }
+    next
 }
 
 fn render(lines: &[tecnoter_shell::WasmLine]) {

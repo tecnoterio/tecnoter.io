@@ -31,35 +31,49 @@ pub struct ProcessResult {
 //
 // The alternative is a status that is always zero for the four commands that
 // are most likely to fail, which is what this replaces.
-#[cfg(target_arch = "wasm32")]
-thread_local! {
-    static DEFERRED: std::cell::Cell<Option<u8>> = const { std::cell::Cell::new(None) };
+// A mutex rather than a thread-local: on the command line the fetch callback runs
+// on another thread, and the status has to reach the thread that prints the exit
+// code. The browser has one thread, so the lock is never contended.
+pub struct Deferred(std::sync::Mutex<Option<u8>>);
+
+impl Default for Deferred {
+    fn default() -> Self {
+        Self::new()
+    }
 }
+
+impl Deferred {
+    pub const fn new() -> Self {
+        Deferred(std::sync::Mutex::new(None))
+    }
+
+    /// Record the outcome of a command whose result arrived after it was dispatched.
+    pub fn set(&self, code: u8) {
+        if let Ok(mut slot) = self.0.lock() {
+            *slot = Some(code);
+        }
+    }
+
+    /// Take the recorded outcome, if there is one. Taken rather than read, so it is
+    /// reported once.
+    pub fn take(&self) -> Option<u8> {
+        self.0.lock().ok().and_then(|mut slot| slot.take())
+    }
+}
+
+/// The one store the kernel uses. Tests make their own `Deferred`, so they do not
+/// race with commands running on other test threads.
+static DEFERRED: Deferred = Deferred::new();
 
 /// Record the outcome of a command whose result arrived after it was dispatched.
-#[cfg(target_arch = "wasm32")]
 pub fn defer_status(code: u8) {
-    DEFERRED.with(|slot| slot.set(Some(code)));
+    DEFERRED.set(code);
 }
 
-/// Take the recorded outcome, if there is one. Taken rather than read, so it is
-/// reported once.
-#[cfg(target_arch = "wasm32")]
-fn take_deferred() -> Option<u8> {
-    DEFERRED.with(|slot| slot.replace(None))
+/// Take the recorded outcome, if there is one.
+pub fn take_deferred() -> Option<u8> {
+    DEFERRED.take()
 }
-
-#[cfg(not(target_arch = "wasm32"))]
-fn take_deferred() -> Option<u8> {
-    // The command line reads from a local file in a thread and waits for it, so
-    // nothing is ever deferred there.
-    None
-}
-
-/// On the command line a command's outcome is always known by the time it
-/// returns, so there is nothing to record.
-#[cfg(not(target_arch = "wasm32"))]
-pub fn defer_status(_code: u8) {}
 
 /// POSIX exit statuses, named so the call sites read as prose.
 pub mod status {
@@ -163,8 +177,35 @@ fn run_pipeline(state: SystemState, stages: &[&str]) -> ProcessResult {
         );
     }
 
+    // These commands answer after the line has returned, so there is nothing for a
+    // filter to read yet. Refused, rather than run with the filter silently
+    // dropped: the body would arrive unfiltered.
+    let first_word = crate::tokenize::tokenize(stages[0])[0].to_lowercase();
+    if matches!(first_word.as_str(), "cat" | "bat" | "curl" | "ansi") {
+        return pipeline_failure(
+            format!(
+                "{}: its output arrives later and cannot be piped yet",
+                first_word
+            ),
+            state,
+            status::MISUSE,
+        );
+    }
+
     let first = run_stage(state, stages[0]);
-    let mut lines = first.lines;
+    // A command's output is one line per entry, but many commands return it as one
+    // text value with newlines in it. A filter counts and matches lines, so the
+    // text is split here, each part keeping the line type it came with.
+    let mut lines: Vec<WasmLine> = first
+        .lines
+        .iter()
+        .flat_map(|line| {
+            line.text.split('\n').map(move |text| WasmLine {
+                text: text.to_string(),
+                line_type: line.line_type.clone(),
+            })
+        })
+        .collect();
     let mut next_state = first.next_state;
     let mut status = next_state.last_exit;
 
@@ -176,13 +217,36 @@ fn run_pipeline(state: SystemState, stages: &[&str]) -> ProcessResult {
             return pipeline_failure(problem, next_state, status::MISUSE);
         }
         match name.as_str() {
-            "grep" => {
-                lines = commands::grep::filter(&lines, args[0]);
-                status = if lines.is_empty() {
+            "grep" | "head" | "tail" | "wc" | "sort" | "uniq" => {
+                let (kept, ok) = match name.as_str() {
+                    "grep" => (commands::filters::grep(&lines, args[0]), !args.is_empty()),
+                    "head" | "tail" => match commands::filters::count_operand(args.first()) {
+                        Ok(count) if name == "head" => {
+                            (commands::filters::head(&lines, count), true)
+                        }
+                        Ok(count) => (commands::filters::tail(&lines, count), true),
+                        Err(problem) => {
+                            return pipeline_failure(problem, next_state, status::MISUSE)
+                        }
+                    },
+                    "wc" => (commands::filters::wc(&lines), true),
+                    "sort" => (commands::filters::sort(&lines), true),
+                    _ => (commands::filters::uniq(&lines), true),
+                };
+                if !ok {
+                    return pipeline_failure(
+                        "grep: needs a pattern, e.g. ls | grep bio".to_string(),
+                        next_state,
+                        status::MISUSE,
+                    );
+                }
+                // grep reports "nothing matched" as a failure, as grep itself does.
+                status = if name == "grep" && kept.is_empty() {
                     status::ERROR
                 } else {
                     status::OK
                 };
+                lines = kept;
             }
             other => {
                 return pipeline_failure(
@@ -1241,9 +1305,9 @@ mod pipe_tests {
 
     #[test]
     fn grep_keeps_only_the_lines_that_match() {
-        let result = process_input(state_with_posts(), "ls /posts | grep node");
-        assert!(!result.lines.is_empty());
-        assert!(result.lines.iter().all(|l| l.text.contains("node")));
+        let result = process_input(state_with_posts(), "ls -l /posts | grep node");
+        assert_eq!(result.lines.len(), 1, "{:?}", result.lines);
+        assert!(result.lines[0].text.contains("node-architecture"));
         assert_eq!(result.next_state.last_exit, status::OK);
     }
 
@@ -1272,6 +1336,35 @@ mod pipe_tests {
     }
 
     #[test]
+    fn the_stages_chain_left_to_right() {
+        let result = process_input(state_with_posts(), "ls /posts | sort | head 1");
+        assert_eq!(result.lines.len(), 1);
+        assert_eq!(result.next_state.last_exit, status::OK);
+    }
+
+    #[test]
+    fn wc_counts_what_the_stage_before_it_produced() {
+        let result = process_input(state_with_posts(), "ls -l /posts | wc");
+        assert_eq!(result.lines[0].text, "2");
+    }
+
+    #[test]
+    fn a_head_count_that_is_not_a_number_is_misuse() {
+        let result = process_input(state_with_posts(), "ls /posts | head many");
+        assert_eq!(result.next_state.last_exit, status::MISUSE);
+    }
+
+    #[test]
+    fn a_command_whose_output_arrives_later_cannot_start_a_pipe() {
+        let result = process_input(state_with_posts(), "cat bio | head 2");
+        assert!(result
+            .lines
+            .iter()
+            .any(|l| l.text.contains("cannot be piped yet")));
+        assert_eq!(result.next_state.last_exit, status::MISUSE);
+    }
+
+    #[test]
     fn grep_alone_says_what_it_needs() {
         let result = process_input(state_with_posts(), "grep bio");
         assert!(result.lines.iter().any(|l| l.text.contains("pipe")));
@@ -1282,5 +1375,23 @@ mod pipe_tests {
     fn a_pipe_inside_quotes_is_part_of_the_argument() {
         let result = process_input(state_with_posts(), "echo 'a | b'");
         assert!(result.lines.iter().any(|l| l.text.contains("a | b")));
+    }
+}
+
+#[cfg(test)]
+mod deferred_status_tests {
+    use super::*;
+
+    #[test]
+    fn a_deferred_status_is_reported_once_from_another_thread() {
+        // The fetch callback runs on another thread on the command line, so the
+        // status it records has to be visible from this one.
+        let store = std::sync::Arc::new(Deferred::new());
+        let writer = std::sync::Arc::clone(&store);
+        std::thread::spawn(move || writer.set(status::ERROR))
+            .join()
+            .unwrap();
+        assert_eq!(store.take(), Some(status::ERROR));
+        assert_eq!(store.take(), None);
     }
 }
