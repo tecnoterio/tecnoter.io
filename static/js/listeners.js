@@ -145,7 +145,7 @@ export function initListeners(handlers) {
   const logoHome = document.getElementById('logo-home');
   const handleLogoHome = () => {
     if (window.isInternalPage) {
-        window.location.href = "/";
+        window.location.href = (window.SITE_BASE || "") + "/";
         return;
     }
     setSystemMode('HUB');

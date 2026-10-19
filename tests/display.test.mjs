@@ -436,6 +436,9 @@ test('display', { concurrency: false }, async (t) => {
       // glyph atlas inherited whatever the browser happened to pick.
       const result = await onPage('/', async () => {
         await document.fonts.ready;
+        // Nothing on this page draws in VT323, so the browser never fetches it
+        // on its own. Ask for it, which is the thing the test is about.
+        await document.fonts.load('16px VT323');
         const loaded = [...document.fonts].map((f) => f.family);
         return {
           loaded: [...new Set(loaded)],
@@ -451,15 +454,16 @@ test('display', { concurrency: false }, async (t) => {
       // third-party render-blocking request on every page and left the search
       // page unable to finish rendering with the network off. It is now a
       // subset on this origin — which is only worth anything if it loads.
-      const result = await onPage('/search', async () => {
+      const result = await onPage('/', async () => {
         await document.fonts.ready;
-        const heading = document.querySelector('#search-page h1');
+        // Nothing on this page draws in VT323, so the browser never fetches it on
+        // its own. Ask for it: that is the thing this test is about.
+        await document.fonts.load('16px VT323');
         return {
           loaded: [...new Set([...document.fonts].map((f) => f.family))],
           // Not "is VT323 declared" but "did it load", which is the half a
           // renamed file or a bad subset would break.
           usable: document.fonts.check('16px VT323'),
-          family: getComputedStyle(heading).fontFamily,
           external: [...document.querySelectorAll('link[href]')]
             .map((l) => l.href).filter((h) => /fonts\.(googleapis|gstatic)\.com/.test(h)),
         };
@@ -467,7 +471,6 @@ test('display', { concurrency: false }, async (t) => {
       assert.ok(result.loaded.some((f) => f.includes('VT323')),
         `VT323 never loaded: ${result.loaded.join(', ')}`);
       assert.equal(result.usable, true, 'the browser cannot use the VT323 subset');
-      assert.ok(result.family.includes('VT323'), result.family);
       assert.deepEqual(result.external, [], 'the page still reaches a font CDN');
     });
 

@@ -78,7 +78,7 @@ Each phase leaves the site published and working; none requires rewriting everyt
 - [x] Drop the `removeItem` that wipes the mode preference, and the duplicate knob listeners
 - [x] Make unknown commands answer `command not found`
 - [x] Print `curl` output as text, not HTML
-- [ ] Prefix JS imports and menu links with `base`, for PR previews
+- [x] Prefix JS imports and menu links with `base`, for PR previews
 
 **Done when:** /terminal/ works, a PR preview loads with no console errors, and the domain survives a deploy.
 
