@@ -13,15 +13,16 @@
             
             
             {% for item in config.extra.nav %}
-            <a href="{{ item.url }}" class="hub-link" data-cmd="{{ item.cmd }}">{{ item.title | upper }}</a>
+            <a href="{{ base }}{{ item.url }}" class="hub-link" data-cmd="{{ item.cmd }}">{{ item.title | upper }}</a>
             {% endfor %}
           </div>
           <div class="nav-group">
             <h3>SYSTEM</h3>
             {% for item in config.extra.system_nav %}
-            <a href="{{ item.url }}" class="hub-link" data-cmd="{{ item.cmd }}">{{ item.title | upper }}</a>
+            <a href="{{ base }}{{ item.url }}" class="hub-link" data-cmd="{{ item.cmd }}">{{ item.title | upper }}</a>
             {% endfor %}
             <a href="{{ base }}/posts/" class="hub-link" data-cmd="bulletins">NEWS FEED</a>
+            <a href="{{ base }}/search/" class="hub-link">SEARCH</a>
           </div>
           <div class="nav-group">
             <h3>SOCIAL</h3>

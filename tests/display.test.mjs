@@ -514,6 +514,35 @@ test('display', { concurrency: false }, async (t) => {
       assert.ok(result.includes('echo remembered'), result);
     });
 
+    await t.test('ansi draws art the site serves itself', async () => {
+      // It used to fetch from six third-party repositories, all since deleted.
+      const result = await onPage('/', async () => {
+        await bootTerminal();
+        for (let i = 0; i < 150 && !document.getElementById('prompt').textContent; i++) await sleep(100);
+        await press('ansi crt');
+        for (let i = 0; i < 30 && !document.querySelector('#output .ansi-art'); i++) await sleep(100);
+        const art = document.querySelector('#output .ansi-art');
+        return art ? art.textContent : document.getElementById('output').textContent.slice(-300);
+      });
+      assert.ok(result.includes('╔') && result.includes('fortune'), result);
+    });
+
+    await t.test('search finds a post by a word in it', async () => {
+      // The page existed with no route, and its script had a syntax error.
+      const result = await onPage('/search/?q=node', async () => {
+        await sleep(300);
+        return [...document.querySelectorAll('#search-results a')].map((a) => a.getAttribute('href'));
+      });
+      assert.ok(result.some((href) => href.includes('/posts/')), JSON.stringify(result));
+    });
+
+    await t.test('/terminal/ sends the visitor to the real shell', async () => {
+      // It used to be a standalone page with its own pretend shell.
+      const html = await onPage('/', async () => (await fetch('/terminal/')).text());
+      assert.match(html, /http-equiv="refresh" content="0; url=\/"/);
+      assert.ok(!html.includes('runCommand'), 'the old pretend shell is still there');
+    });
+
     await t.test('social opens the network in a new tab', async () => {
       // The shell asks for the URL with an openUrl line; the browser opens it.
       const result = await onPage('/', async () => {
