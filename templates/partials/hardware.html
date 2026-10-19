@@ -119,9 +119,6 @@
   updateLogoColor(initialColor);
   updateHubLogoColor(initialColor);
   
-  // Clear sessionStorage to ensure fresh start
-  sessionStorage.removeItem('tecnoter_mode');
-  
   // Set initial terminal mode state based on current page and stored preference
   const storedMode = sessionStorage.getItem('tecnoter_mode');
   const currentHash = window.location.hash.substring(1); // Remove # symbol
@@ -169,26 +166,8 @@
   }
   // MODE switch - handled by listeners.js toggleMode
   
-  // Toggle DEBUG switch
-  const debugKnob = document.getElementById('knob-debug');
-  if (debugKnob) {
-    debugKnob.addEventListener('click', (e) => {
-      e.stopPropagation();
-      debugKnob.classList.toggle('active');
-    });
-  }
-  
-  // Dial interaction for channels
-  const channelsKnob = document.getElementById('knob-channels');
-  if (channelsKnob) {
-    channelsKnob.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const current = parseInt(channelsKnob.dataset.channels) || 1;
-      const next = (current % 4) + 1;
-      channelsKnob.dataset.channels = next;
-      console.log('Channel switched to: ' + next);
-    });
-  }
+  // DEBUG and CHANNELS knobs are wired in listeners.js. A second listener here
+  // stopped the click before it reached the group, so the state never changed.
 </script>
 
 <style>

@@ -1,4 +1,4 @@
-import { state } from '/js/system.js';
+import { state } from './system.js';
 
 export let output, input, promptElement, suggestionElement;
 

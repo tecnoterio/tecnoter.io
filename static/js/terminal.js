@@ -1,4 +1,4 @@
-import { state, syncState, initWasm, wasm } from '/js/system.js';
+import { state, syncState, initWasm, wasm } from './system.js';
 
 /* -------------------------
    SESSIONS & LOGOUT
@@ -163,7 +163,7 @@ async function handleLogin(user) {
           } else if (state.loginState === "PROMPT" || state.loginState === "BBS_MAIN") {
              // Success - finishLogin or enterBBS will update prompt after their MOTD
              if (state.loginState === "BBS_MAIN") {
-                import('/js/bbs.js').then(m => m.enterBBS());
+                import('./bbs.js').then(m => m.enterBBS());
              } else {
                 finishLogin();
              }
@@ -188,7 +188,7 @@ function finishLogin() {
   }
 
   // Use WASM MOTD
-  import('/js/commands.js').then(m => {
+  import('./commands.js').then(m => {
       m.run("motd");
       
       const hash = (window.location.hash || "").substring(1);
@@ -203,7 +203,7 @@ function finishLogin() {
 function handleHash() {
   const hash = window.location.hash.substring(1);
   if (hash) {
-    import('/js/commands.js').then(m => {
+    import('./commands.js').then(m => {
         if (print) print(`${getPS1()} cat ${hash}`);
         m.run(`cat ${hash}`);
     });
@@ -273,9 +273,9 @@ function initTerminal() {
  */
 async function startShell() {
   const [uiModule, commandsModule, listenersModule] = await Promise.all([
-    import('/js/ui.js'),
-    import('/js/commands.js'),
-    import('/js/listeners.js')
+    import('./ui.js'),
+    import('./commands.js'),
+    import('./listeners.js')
   ]);
 
   initUIElements = uiModule.initUIElements;

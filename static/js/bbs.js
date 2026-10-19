@@ -1,5 +1,5 @@
-import { processWithWasm } from '/js/system.js';
-import { input } from '/js/ui.js';
+import { processWithWasm } from './system.js';
+import { input } from './ui.js';
 
 /**
  * The BBS menu is rendered entirely by the kernel in `bbs.rs`; everything here

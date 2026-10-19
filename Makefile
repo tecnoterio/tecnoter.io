@@ -25,6 +25,13 @@ help:
 font:
 	@python3 scripts/build-font.py
 
+# The display face, same arrangement and for the same reason: checked in, not
+# part of `build`, run when the character set changes. Separate from `font`
+# because it comes from a different source — one Google font rather than the
+# Nerd Font family — and serves a different purpose.
+font-display:
+	@python3 scripts/build-display-font.py
+
 # The generator writes into static/, which zola copies into the build output, so
 # the order is: generate, then build, then check what was actually published.
 build: build-wasm

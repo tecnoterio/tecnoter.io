@@ -1,6 +1,6 @@
-import { state, rememberCommand, previousCommand, nextCommand, suggestFor, completeFor } from '/js/system.js';
-import { input, print, getPS1, suggestionElement } from '/js/ui.js';
-import { populateHubPosts } from '/js/fbui.js';
+import { state, rememberCommand, previousCommand, nextCommand, suggestFor, completeFor } from './system.js';
+import { input, print, getPS1, suggestionElement } from './ui.js';
+import { populateHubPosts } from './fbui.js';
 
 let run;
 
@@ -89,7 +89,7 @@ document.addEventListener("click", (event) => {
 });
 
 export function initListeners(handlers) {
-  import('/js/commands.js').then(module => {
+  import('./commands.js').then(module => {
     run = module.run;
   });
   const { onLogout, onLogin } = handlers;
@@ -186,7 +186,7 @@ export function initListeners(handlers) {
     if (!cmd) return;
 
     if (state.loginState.startsWith("BBS")) {
-        import('/js/bbs.js').then(m => m.handleBBSInput(cmd));
+        import('./bbs.js').then(m => m.handleBBSInput(cmd));
     } else if (state.loginState === "PROMPT") {
         const fullCmd = cmd === 'ls' ? 'ls' : `bbs ${cmd}`;
         run(fullCmd);
@@ -237,7 +237,7 @@ export function initListeners(handlers) {
       if (state.loginState === "BBS_PAUSE") {
         e.preventDefault();
         state.loginState = "BBS_MAIN";
-        import('/js/bbs.js').then(m => m.showBBSMainMenu());
+        import('./bbs.js').then(m => m.showBBSMainMenu());
         return;
       }
 
@@ -245,7 +245,7 @@ export function initListeners(handlers) {
         const bbsKeys = ["q", "m", "n", "p", "h", "r", "w", "x", "a", "l", "e", "s", "u", "b", "f", "t"];
         if (bbsKeys.includes(k) && k.length === 1) {
           e.preventDefault();
-          import('/js/bbs.js').then(m => m.handleBBSInput(k));
+          import('./bbs.js').then(m => m.handleBBSInput(k));
           return;
         }
       }

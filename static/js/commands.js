@@ -1,5 +1,5 @@
-import { state, processWithWasm } from '/js/system.js';
-import { print } from '/js/ui.js';
+import { state, processWithWasm } from './system.js';
+import { print } from './ui.js';
 
 /**
  * The one entry point for running a command. It used to fall back to a

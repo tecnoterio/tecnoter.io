@@ -445,5 +445,43 @@ test('display', { concurrency: false }, async (t) => {
       assert.ok(result.loaded.some((f) => f.includes('TecnoterMono')), result.loaded.join(', '));
       assert.ok(result.declared.includes('TecnoterMono'), result.declared);
     });
+
+    await t.test('the display font is local and actually loads', async () => {
+      // It was linked from Google Fonts in all seven templates, which made a
+      // third-party render-blocking request on every page and left the search
+      // page unable to finish rendering with the network off. It is now a
+      // subset on this origin — which is only worth anything if it loads.
+      const result = await onPage('/search', async () => {
+        await document.fonts.ready;
+        const heading = document.querySelector('#search-page h1');
+        return {
+          loaded: [...new Set([...document.fonts].map((f) => f.family))],
+          // Not "is VT323 declared" but "did it load", which is the half a
+          // renamed file or a bad subset would break.
+          usable: document.fonts.check('16px VT323'),
+          family: getComputedStyle(heading).fontFamily,
+          external: [...document.querySelectorAll('link[href]')]
+            .map((l) => l.href).filter((h) => /fonts\.(googleapis|gstatic)\.com/.test(h)),
+        };
+      });
+      assert.ok(result.loaded.some((f) => f.includes('VT323')),
+        `VT323 never loaded: ${result.loaded.join(', ')}`);
+      assert.equal(result.usable, true, 'the browser cannot use the VT323 subset');
+      assert.ok(result.family.includes('VT323'), result.family);
+      assert.deepEqual(result.external, [], 'the page still reaches a font CDN');
+    });
+
+    await t.test('no page loads anything from a font CDN', async () => {
+      // The other six templates linked VT323 without using it, so a check on the
+      // search page alone would have missed five of the seven.
+      const offenders = [];
+      for (const path of ['/', '/search', '/terminal/', '/posts/', '/pages/bio/']) {
+        const links = await onPage(path, () => [...document.querySelectorAll('link[href]')]
+          .map((l) => l.href)
+          .filter((h) => !h.startsWith(location.origin)));
+        if (links.length) offenders.push(`${path}: ${links.join(' ')}`);
+      }
+      assert.deepEqual(offenders, [], offenders.join('\n'));
+    });
   });
 });

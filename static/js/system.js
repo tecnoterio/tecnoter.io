@@ -70,7 +70,7 @@ export let wasm = null;
 
 export async function initWasm() {
   try {
-    const module = await import('/js/wasm/tecnoter_shell.js');
+    const module = await import('./wasm/tecnoter_shell.js');
     // Call default to initialize WASM, which sets the internal wasm variable
     await module.default();
     // Use the exports directly - process_input is the main function

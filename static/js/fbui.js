@@ -1,4 +1,4 @@
-import { state } from '/js/system.js';
+import { state } from './system.js';
 // v4 - Refactored for dynamic site content
 
 /**

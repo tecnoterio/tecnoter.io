@@ -30,6 +30,23 @@
   font-display: swap;
 }
 
+/* The display face, for the few headings that want a pixel font. It used to be
+   linked from Google Fonts in all seven templates, which meant a third-party
+   render-blocking request on every page for a font the search page is the only
+   thing that actually uses — and a page that could not finish rendering with
+   the network off, because its type lived on somebody else's host.
+
+   Declaring it here rather than linking it per page costs nothing where it is
+   unused: a browser only fetches a font that something actually renders with.
+
+   VT323 by Font designers at "Vt323", SIL Open Font License 1.1, subset by
+   scripts/build-display-font.py (`make font-display`). */
+@font-face {
+  font-family: 'VT323';
+  src: url('../fonts/VT323-subset.woff2') format('woff2');
+  font-display: swap;
+}
+
 body {
   background: #0a0c0a;
   color: #eee;
