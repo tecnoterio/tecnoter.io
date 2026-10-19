@@ -1,3 +1,5 @@
+> **Archived 2026-10-19.** Superseded by [`docs/long-term-plan.md`](../long-term-plan.md). Kept for history: its file paths and plans may no longer match the code.
+
 # Hub Mode Fixes - Summary
 
 > **Historical note.** This document records work as it stood at the time.

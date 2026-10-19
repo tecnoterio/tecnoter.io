@@ -1,3 +1,5 @@
+> **Archived 2026-10-19.** Superseded by [`docs/long-term-plan.md`](../long-term-plan.md). Kept for history: its file paths and plans may no longer match the code.
+
 # A plan for tecnoter.io
 
 **Status: a plan. Nothing here is built.** Written after the scrollback work and

@@ -10,7 +10,9 @@ Welcome to the **tecnoter.io** documentation. This project is a hybrid website u
 - **[Deployment](./deployment.md)**: How the site is published, pull request previews, and the settings check.
 - **[Development](./development.md)**: Historical bug investigations, pre-dating the Zola migration.
 - **[Hugo to Zola](./hugo-to-zola-migration.md)**: What Tera and Hugo disagree about, and the traps in porting between them.
+- **[Long-term plan](./long-term-plan.md)**: What has been done, the phases ahead, and the open decisions.
 - **[Roadmap](../ROADMAP.md)**: Project status and future goals.
+- **[Archive](./archive/)**: Superseded plans and investigations, kept for history.
 
 ## Core Philosophy
 

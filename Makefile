@@ -44,7 +44,7 @@ build: build-wasm
 # shell, so the release build gets a pass from binaryen after wasm-pack. It is
 # worth about 1.2% of the binary and 0.2% gzipped, which is not the 15-30% the
 # linker and this pass are usually claimed to be worth together — gzip collapses
-# most of what they remove. See docs/plan.md 3.7, which records the measurement
+# most of what they remove. See docs/archive/plan.md 3.7, which records the measurement
 # rather than the expectation.
 #
 # Skipped, not fatal, when binaryen is absent: a machine without it should still

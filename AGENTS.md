@@ -331,5 +331,5 @@ at the time.
 `docs/hugo-to-zola-migration.md` records the Zola port: what Tera and Hugo
 disagree about, and the traps. `docs/architecture.md` covers the terminal
 internals. `docs/terminal-rendering-spike.md` covers the display layer and the
-JS/Rust boundary above. `docs/fixes-summary.md` and `docs/development.md` are
-historical - their file paths predate the migration.
+JS/Rust boundary above. `docs/archive/` holds superseded plans and investigations, and
+`docs/development.md` is historical too - their file paths predate the migration.
