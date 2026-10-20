@@ -1,6 +1,6 @@
 base_url = "https://tecnoter.io"
 title = "tecnoterio"
-description = "Electronic Art, Web3, and Low-tech Engineering."
+description = "Minimalist infrastructure engineering, with a low-tech heart."
 compile_sass = true
 build_search_index = true
 generate_feeds = true

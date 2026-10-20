@@ -1,41 +1,16 @@
 {
   "posts": [
     {
-      "title": "Hello World",
-      "slug": "hello-world",
-      "url": "/posts/hello-world/",
-      "date": "2026-01-03",
-      "tags": [
-        "intro",
-        "hugo"
-      ],
-      "categories": [
-        "general"
-      ]
-    },
-    {
       "title": "Node 1 Architecture Overview",
       "slug": "node-architecture",
       "url": "/posts/node-architecture/",
       "date": "2026-01-03",
       "tags": [
         "system",
-        "hardware"
+        "hardware",
+        "lore"
       ],
       "categories": []
-    },
-    {
-      "title": "test",
-      "slug": "test",
-      "url": "/posts/test/",
-      "date": "2026-01-03",
-      "tags": [
-        "test",
-        "hugo"
-      ],
-      "categories": [
-        "general"
-      ]
     }
   ],
   "pages": [
@@ -103,7 +78,7 @@
       "text": "Simplicity is the soul of efficiency."
     },
     {
-      "text": "Code is like humor. When you have to explain it, it's bad."
+      "text": "Code is like humor. When you have to explain it, it's bad. \u2014 Cory House"
     },
     {
       "text": "Fix the cause, not the symptom."
@@ -112,19 +87,19 @@
       "text": "The best error message is the one that never appears."
     },
     {
-      "text": "Small pieces, loosely joined."
+      "text": "Small pieces, loosely joined. \u2014 David Weinberger"
     },
     {
       "text": "Minimalism is not a lack of something. It is simply the perfect amount of something."
     },
     {
-      "text": "Optimization is the root of all evil if done prematurely."
+      "text": "Premature optimization is the root of all evil. \u2014 Donald Knuth"
     },
     {
       "text": "A terminal is a conversation with the machine."
     },
     {
-      "text": "Retro-functionalism: High tech, low noise."
+      "text": "Retro-functionalism: high tech, low noise."
     },
     {
       "text": "Uplink established. Truth incoming."
@@ -135,6 +110,20 @@
     "loadAverage": "0.42, 0.38, 0.45",
     "motdSuggestion": "Type 'help' to see every command.",
     "nodeName": "tecnoterio node 1",
-    "bio": "Tecnoter.io was founded in 2020 to redefine digital infrastructure through minimalist engineering, retro-functional design, and decentralized technologies. We build high-performance systems that honor the past while pioneering the future of Web3 and low-tech solutions."
-  }
+    "bio": "Tecnoter.io was founded in 2024 to build high-performance infrastructure through minimalist engineering. We pair the discipline of retro computing with modern, scalable systems that are fast, secure, and light on resources."
+  },
+  "art": [
+    {
+      "name": "crt",
+      "url": "/ansi/crt.ans"
+    },
+    {
+      "name": "floppy",
+      "url": "/ansi/floppy.ans"
+    },
+    {
+      "name": "tecnoterio",
+      "url": "/ansi/tecnoterio.ans"
+    }
+  ]
 }

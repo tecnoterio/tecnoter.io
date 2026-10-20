@@ -1,68 +1,69 @@
 +++
 title = "Technical Expertise"
 slug = "skills"
-group = "directory"
 weight = 2
 +++
-Our expertise spans across cutting-edge infrastructure technologies, AI-driven engineering practices, and cloud-agnostic architectures. We combine deep technical knowledge with innovative approaches to deliver solutions that are both powerful and elegant.
+We design, automate and run infrastructure across public clouds, private clouds and on-premises systems.
 
 ## Infrastructure as Code & Automation
 
-### HashiCorp Stack Mastery
-- **Terraform**: Advanced infrastructure provisioning with state management, modules, and provider optimization
-- **Packer**: Immutable infrastructure and custom image creation
+### HashiCorp Stack
+- **Terraform**: Infrastructure provisioning with reusable modules and remote state management
+- **Packer**: Machine image builds for immutable infrastructure
 - **Vault**: Secrets management and identity-based access control
-- **Consul**: Service discovery, configuration, and segmentation
+- **Consul**: Service discovery, configuration, and service mesh segmentation
 - **Nomad**: Cluster orchestration and workload scheduling
 
 ### Configuration Management
-- **Ansible**: Agentless automation, playbooks, and role-based architectures
+- **Ansible**: Agentless automation with playbooks and roles
 - **SaltStack**: Event-driven automation and remote execution
 - **Puppet**: Declarative configuration and environment management
 
 ## Cloud-Native Technologies
 
-### Container & Orchestration
+### Containers & Orchestration
 - **Kubernetes**: Cluster management, Helm charts, and operator development
-- **Docker**: Containerization and multi-stage builds
-- **Podman**: Rootless containers and security-focused workflows
+- **Docker**: Container images and multi-stage builds
+- **Podman**: Rootless containers and daemonless workflows
 
 ### Message Queuing & Streaming
-- **Apache Kafka**: Distributed streaming platform, event sourcing, and real-time data pipelines
-- **Redis**: In-memory data structures, caching, and pub/sub messaging
-- **RabbitMQ**: Message broker and workflow orchestration
+- **Apache Kafka**: Event streaming, event sourcing, and real-time data pipelines
+- **Redis**: Caching, in-memory data structures, and pub/sub messaging
+- **RabbitMQ**: Reliable task queues and message routing
 
-### Database Technologies
-- **PostgreSQL**: Advanced relational databases, JSON support, and spatial data
-- **MySQL/MariaDB**: High-performance relational databases and replication
-- **MongoDB**: NoSQL document databases and aggregation frameworks
-- **Elasticsearch**: Search analytics and log management
+### Databases
+- **PostgreSQL**: Relational databases, JSON data, and spatial data
+- **MySQL/MariaDB**: Relational databases and replication
+- **MongoDB**: Document databases and aggregation pipelines
+- **Elasticsearch**: Full-text search and log analytics
 
-## Cloud Agnostic Architecture
+## Multi-Cloud & Hybrid Infrastructure
 
-### Multi-Cloud Expertise
-- **AWS**: EC2, S3, RDS, Lambda, and infrastructure optimization
-- **Google Cloud**: GKE, Cloud Functions, and BigQuery integration
-- **Azure**: AKS, Blob Storage, and Cosmos DB solutions
-- **OpenStack**: Private cloud deployment and hybrid cloud strategies
+### Cloud Platforms
+- **AWS**: EC2, S3, RDS, Lambda, and cost optimization
+- **Google Cloud**: GKE, Cloud Functions, and BigQuery
+- **Azure**: AKS, Blob Storage, and Cosmos DB
+- **OpenStack**: Private cloud deployment and hybrid setups
 
 ### Infrastructure & Networking
 - **Network Automation**: SDN, load balancing, and DNS management
 - **Monitoring & Observability**: Prometheus, Grafana, and distributed tracing
 - **CI/CD Pipelines**: GitHub Actions, GitLab CI, and automated testing
 
-## AI & Machine Learning Integration
+## Machine Learning in Operations
 
-### AI-Enhanced Operations
-- Predictive analytics for infrastructure optimization
-- Automated anomaly detection and root cause analysis
-- Intelligent resource allocation and cost optimization
-- Machine learning model deployment and MLOps pipelines
+### ML for Infrastructure
+- Model deployment and MLOps pipelines
+- Anomaly detection on infrastructure metrics
+- Usage forecasting for capacity and cost planning
 
 ## Performance & Security
 
-### Low-Level Optimization
-- Systems architecture and performance tuning
-- Security-first design and penetration testing
-- High-availability and disaster recovery planning
-- Compliance frameworks (SOC2, ISO 27001, HIPAA)
+### Performance
+- Systems architecture
+- Performance tuning
+
+### Security & Resilience
+- Security-first design and system hardening
+- High availability and disaster recovery planning
+- Infrastructure designed with audit and compliance requirements in mind
