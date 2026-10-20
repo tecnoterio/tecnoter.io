@@ -244,17 +244,24 @@ the gate checks content rather than deployment path.
 
 `make build` runs `check-parity.py`, which compares the generated JSON against
 `tests/golden/`. **Any content edit fails the build**, because the
-reference is a snapshot rather than a live comparison. After an intentional edit:
+reference is a snapshot rather than a live comparison. After an intentional
+edit, build first and then accept:
 
 ```bash
-make accept-content
+make build            # fails parity, but leaves the new output in public/
+make accept-content   # records public/ as the new reference
 ```
 
-The reference was seeded from the Hugo build that preceded Zola, so it still
-encodes how `cat` output was formatted at the time of the port - including
-several non-obvious Markdown-to-plaintext rules (headings merging into their
-paragraphs, hard line breaks, smartypants). If parity fails on a page whose
-prose did not change, the converter probably regressed.
+`accept-content` records whatever is in `public/`, so running it before the
+build records the old output and parity keeps failing.
+
+The reference was seeded from the Hugo build that preceded Zola, and the
+converter used to copy Hugo's `.Plain`: headings merged into their paragraphs
+and a whole list into one run-on line. It no longer does - headings, paragraphs
+and list items each get a line, and a link prints its address beside its text,
+since a terminal cannot follow it. Hard line breaks and smartypants are kept.
+If parity fails on a page whose prose did not change, the converter probably
+regressed.
 
 ## Adding a command
 
