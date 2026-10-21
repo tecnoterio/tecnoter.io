@@ -1,4 +1,4 @@
-.PHONY: help build serve dev build-content clean build-wasm size-budget lint accept-content preview test test-kernel shell spike font
+.PHONY: help build serve dev build-content clean build-wasm size-budget lint accept-content preview test test-ci test-kernel shell spike font
 
 help:
 	@echo "tecnoterio - Zola + Rust/WASM"
@@ -15,6 +15,7 @@ help:
 	@echo "  make test           Rust unit tests, browser kernel tests, display tests"
 	@echo "  make test-browser   Kernel tests inside a real browser (Rust)"
 	@echo "  make test-display  Display tests in a real browser (no dependencies)"
+	@echo "  make test-ci        What CI runs, in a clean checkout of HEAD"
 	@echo "  make clean          Remove build artifacts"
 
 # Production build. WASM goes to static/ first so the Zola build copies it into
@@ -118,6 +119,11 @@ shell: build
 
 test: test-rust test-browser test-display
 
+# What CI runs, in a clean checkout of HEAD, with missing browsers as failures
+# rather than skips. See scripts/ci-local.sh.
+test-ci:
+	@scripts/ci-local.sh
+
 test-rust: lint
 	cd shell && cargo test
 
@@ -148,7 +154,10 @@ test-browser:
 # browser's storage, the font, and the keys. Node's built-in runner over the
 # DevTools protocol, so there is nothing to install.
 CHROME ?= $(shell command -v chromium chromium-browser google-chrome google-chrome-stable 2>/dev/null | head -1)
-test-display:
+# The display tests serve public/, so they build it first. Without this they
+# passed on any machine that had built the site once and failed on a clean
+# checkout, which is what CI is: 24 of 25 failed there before anyone noticed.
+test-display: build
 	@if [ -n "$(CHROME)" ]; then \
 	  CHROME=$(CHROME) node --test tests/display.test.mjs; \
 	else \

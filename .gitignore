@@ -5,6 +5,7 @@ resources/_gen/
 shell/target/
 shell/pkg/
 web/target/
+/target/
 
 # OS
 .DS_Store
