@@ -587,7 +587,9 @@ test('display', { concurrency: false }, async (t) => {
       // search page alone would have missed five of the seven.
       const offenders = [];
       for (const path of ['/', '/search', '/terminal/', '/posts/', '/pages/bio/']) {
-        const links = await onPage(path, () => [...document.querySelectorAll('link[href]')]
+        // canonical and alternate name an address; the browser fetches neither.
+        const links = await onPage(path, () => [...document.querySelectorAll(
+          'link[href]:not([rel="canonical"]):not([rel="alternate"])')]
           .map((l) => l.href)
           .filter((h) => !h.startsWith(location.origin)));
         if (links.length) offenders.push(`${path}: ${links.join(' ')}`);

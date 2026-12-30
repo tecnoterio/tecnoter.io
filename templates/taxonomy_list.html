@@ -4,8 +4,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ taxonomy }} | {{ config.title }}</title>
+  <title>{% if taxonomy.name %}{{ taxonomy.name | capitalize }}{% else %}{{ taxonomy }}{% endif %} | {{ config.title }}</title>
   <link rel="icon" type="image/svg+xml" href="{{ base }}/favicon.svg">
+{% set page_title = taxonomy.name | default(value=taxonomy) %}
+{% set page_desc = "Posts tagged " ~ (taxonomy.name | default(value=taxonomy)) ~ " — systems engineering notes on Unix and Linux, delivery pipelines, event-driven systems, and observability." %}
+{% set page_url = config.base_url ~ current_path %}
+{% set page_date = "" %}
+{% include "partials/meta.html" %}
   <link rel="stylesheet" href="{{ base }}/css/terminal.css">
 </head>
 <body class="">

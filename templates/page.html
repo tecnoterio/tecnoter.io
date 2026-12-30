@@ -6,6 +6,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ page.title }} | {{ config.title }}</title>
   <link rel="icon" type="image/svg+xml" href="{{ base }}/favicon.svg">
+{% set page_title = page.title %}
+{% set page_desc = page.description | default(value=page.content, boolean=true) %}
+{% set page_url = config.base_url ~ page.path %}
+{% set page_date = page.date | default(value="") %}
+{% include "partials/meta.html" %}
   <link rel="stylesheet" href="{{ base }}/css/terminal.css">
 </head>
 <body class="">

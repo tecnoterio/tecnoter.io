@@ -1,4 +1,4 @@
-.PHONY: help build serve dev build-content clean build-wasm size-budget lint accept-content preview test test-ci test-kernel shell spike font
+.PHONY: help build serve dev build-content clean build-wasm size-budget lint accept-content preview check-links test test-ci test-kernel shell spike font
 
 help:
 	@echo "tecnoterio - Zola + Rust/WASM"
@@ -16,6 +16,7 @@ help:
 	@echo "  make test-browser   Kernel tests inside a real browser (Rust)"
 	@echo "  make test-display  Display tests in a real browser (no dependencies)"
 	@echo "  make test-ci        What CI runs, in a clean checkout of HEAD"
+	@echo "  make check-links    Verify every external link still resolves (also runs in build)"
 	@echo "  make clean          Remove build artifacts"
 
 # Production build. WASM goes to static/ first so the Zola build copies it into
@@ -35,11 +36,18 @@ font-display:
 
 # The generator writes into static/, which zola copies into the build output, so
 # the order is: generate, then build, then check what was actually published.
-build: build-wasm
+build: build-wasm check-links
 	@python3 scripts/zola/build-index-json.py .
 	zola build
 	@python3 scripts/zola/check-parity.py .
 	@echo "build complete: $$(du -sh public | cut -f1) in public/"
+
+# External links rot, and a dead reference inside a post about rigour undercuts
+# the post. Soft failures (rate limits, blocked requests) are reported but do
+# not fail the build, so a flaky third party cannot block a release.
+check-links:
+	@if [ -n "$(SKIP_LINKS)" ]; then echo "check-links: skipped (SKIP_LINKS set)"; exit 0; fi
+	@python3 scripts/zola/check-links.py
 
 # The kernel is the largest asset the site ships, on every page that runs a
 # shell, so the release build gets a pass from binaryen after wasm-pack. It is
@@ -81,7 +89,7 @@ accept-content:
 # then open /tecnoter.io/pr-42/.
 preview:
 	@test -n "$(N)" || (echo "usage: make preview N=<pr number>" && exit 1)
-	TECNOTER_BASE=/tecnoter.io/pr-$(N) $(MAKE) build
+	TECNOTER_BASE=/tecnoter.io/pr-$(N) $(MAKE) build SKIP_LINKS=1
 
 # The generator writes into static/, which zola serve exposes directly, so the
 # terminal has its content on the dev server. It is not re-run on content edits;

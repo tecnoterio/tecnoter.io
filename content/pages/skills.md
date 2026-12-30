@@ -1,69 +1,34 @@
 +++
-title = "Technical Expertise"
+title = "Expertise"
 slug = "skills"
 weight = 2
 +++
-We design, automate and run infrastructure across public clouds, private clouds and on-premises systems.
 
-## Infrastructure as Code & Automation
+The depth behind the services, split into five pages so each is readable in
+one sitting. Every section is also reachable from a plain-language search
+term as well as the technology name, because the two are rarely the same
+words.
 
-### HashiCorp Stack
-- **Terraform**: Infrastructure provisioning with reusable modules and remote state management
-- **Packer**: Machine image builds for immutable infrastructure
-- **Vault**: Secrets management and identity-based access control
-- **Consul**: Service discovery, configuration, and service mesh segmentation
-- **Nomad**: Cluster orchestration and workload scheduling
+A long career building systems, which in practice means both halves of the
+job: the code, and the machines it has to survive on. Almost nothing here is
+limited to one layer, and that is deliberate.
 
-### Configuration Management
-- **Ansible**: Agentless automation with playbooks and roles
-- **SaltStack**: Event-driven automation and remote execution
-- **Puppet**: Declarative configuration and environment management
+## The five
 
-## Cloud-Native Technologies
+- **[Development](/pages/development/)** — C, C++, Go, Python, TypeScript, application architecture, and the event-driven work. *Search terms: asynchronous, messaging, queue, Kafka, streaming, saga.*
+- **[Systems and Infrastructure](/pages/systems/)** — Unix and Linux internals, networking, shell, debugging, host security, Ansible, Packer, Terraform. *Search terms: sysadmin, server, bash, hardening, performance tuning, golden image, drift, IaC, modules.*
+- **[Delivery](/pages/delivery/)** — Kubernetes and GitOps, CI/CD pipelines, supply chain security, AI-assisted delivery. *Search terms: build automation, deployment, release, runner, monorepo, SBOM, signing, provenance, CVE, test generation.*
+- **[Observability and Data](/pages/observability/)** — the Grafana LGTM stack, SLOs, cloud-agnostic architecture, telemetry analytics, modelling. *Search terms: monitoring, logging, tracing, dashboards, alerting, uptime, outage detection, cost control, multi-cloud, vendor lock-in, reporting, forecasting, prediction, machine learning.*
+- **[Security and Practice](/pages/security/)** — threat modelling, zero trust, audit evidence, and how the work is done. *Search terms: SOC 2, ISO 27001, HIPAA, audit, penetration testing, vulnerability, secrets, encryption, runbooks, post-mortem.*
 
-### Containers & Orchestration
-- **Kubernetes**: Cluster management, Helm charts, and operator development
-- **Docker**: Container images and multi-stage builds
-- **Podman**: Rootless containers and daemonless workflows
+## Depth That Spans the Whole System
 
-### Message Queuing & Streaming
-- **Apache Kafka**: Event streaming, event sourcing, and real-time data pipelines
-- **Redis**: Caching, in-memory data structures, and pub/sub messaging
-- **RabbitMQ**: Reliable task queues and message routing
+Most problems do not respect the boundary between "application" and
+"infrastructure". A slow endpoint is a query plan, a connection pool, a DNS
+lookup, a filesystem, or a scheduler, and it is usually the one nobody was
+looking at. The value of working across both layers is that the diagnosis
+does not have to be handed over to find the layer where the fault is.
 
-### Databases
-- **PostgreSQL**: Relational databases, JSON data, and spatial data
-- **MySQL/MariaDB**: Relational databases and replication
-- **MongoDB**: Document databases and aggregation pipelines
-- **Elasticsearch**: Full-text search and log analytics
-
-## Multi-Cloud & Hybrid Infrastructure
-
-### Cloud Platforms
-- **AWS**: EC2, S3, RDS, Lambda, and cost optimization
-- **Google Cloud**: GKE, Cloud Functions, and BigQuery
-- **Azure**: AKS, Blob Storage, and Cosmos DB
-- **OpenStack**: Private cloud deployment and hybrid setups
-
-### Infrastructure & Networking
-- **Network Automation**: SDN, load balancing, and DNS management
-- **Monitoring & Observability**: Prometheus, Grafana, and distributed tracing
-- **CI/CD Pipelines**: GitHub Actions, GitLab CI, and automated testing
-
-## Machine Learning in Operations
-
-### ML for Infrastructure
-- Model deployment and MLOps pipelines
-- Anomaly detection on infrastructure metrics
-- Usage forecasting for capacity and cost planning
-
-## Performance & Security
-
-### Performance
-- Systems architecture
-- Performance tuning
-
-### Security & Resilience
-- Security-first design and system hardening
-- High availability and disaster recovery planning
-- Infrastructure designed with audit and compliance requirements in mind
+A career that spans systems work, networking, and application development is
+worth more than the sum of the parts, because the difficult problems rarely
+respect the line.
