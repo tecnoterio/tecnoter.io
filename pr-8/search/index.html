@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Search | tecnoterio</title>
+  <link rel="icon" type="image/svg+xml" href="/tecnoter.io/pr-8/favicon.svg">
+  <link rel="stylesheet" href="/tecnoter.io/pr-8/css/terminal.css">
+</head>
+<body>
+  <div id="search-page">
+    <h1>SEARCH</h1>
+    <form id="search-form" role="search">
+      <input type="search" id="search-input" placeholder="Search this node&hellip;" aria-label="Search" autofocus/>
+      <button type="submit">SEARCH</button>
+    </form>
+
+    <div id="search-results"></div>
+
+    <p><a href="/tecnoter.io/pr-8/">&laquo; BACK TO INDEX</a></p>
+  </div>
+
+  <style>
+    #search-page { padding: 24px; font-family: "VT323", monospace; }
+    #search-page h1 { letter-spacing: 0.15em; }
+    #search-page input[type=search] {
+      width:100%; max-width:420px; background:#111; color:#ffb000;
+      border:1px solid #444; padding:8px; font-family:inherit; font-size:1.1rem;
+    }
+    #search-page button {
+      background:#222; color:#ffb000; border:1px solid #444;
+      padding:8px 14px; font-family:inherit; cursor:pointer;
+    }
+    #search-results { margin-top:20px; max-width:640px; }
+    #search-results ul { list-style:none; padding-left:0; }
+    #search-results li { padding:4px 0; border-bottom:1px solid #222; }
+    #search-results a { color:#ffb000; text-decoration:none; }
+    #search-results a:hover { text-decoration:underline; }
+    .search-empty { color:#888; }
+  </style>
+
+  <script src="/tecnoter.io/pr-8/elasticlunr.min.js"></script>
+  <script src="/tecnoter.io/pr-8/search_index.en.js"></script>
+  <script>
+    (function () {
+      const input = document.getElementById('search-input');
+      const results = document.getElementById('search-results');
+      const form = document.getElementById('search-form');
+      // Zola writes the index serialised; elasticlunr has to load it before it
+      // can be searched.
+      const index = window.searchIndex && window.elasticlunr
+        ? elasticlunr.Index.load(window.searchIndex)
+        : null;
+
+      // Index refs are absolute because base_url is set; trim to site-relative.
+      const strip = /^https?:\/\/[^/]+\//;
+
+      function labelFor(url) {
+        return url.replace(/^\/|\/$/g, '').split('/').pop() || 'index';
+      }
+
+      function render(hits) {
+        results.textContent = '';
+        if (!hits || hits.length === 0) {
+          const p = document.createElement('p');
+          p.className = 'search-empty';
+          p.textContent = 'No results found.';
+          results.appendChild(p);
+          return;
+        }
+        const ul = document.createElement('ul');
+        hits.forEach(function (hit) {
+          // The index holds production URLs; a PR preview lives under a prefix.
+          const url = String(hit.ref).replace(strip, '/tecnoter.io/pr-8/');
+          const li = document.createElement('li');
+          const a = document.createElement('a');
+          a.href = url;
+          a.textContent = labelFor(url);
+          li.appendChild(a);
+          ul.appendChild(li);
+        });
+        results.appendChild(ul);
+      }
+
+      function run(term) {
+        if (!index || !term) { render([]); return; }
+        try {
+          render(index.search(term, { expand: true }));
+        } catch (error) {
+          render([]);
+        }
+      }
+
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        const term = input.value.trim();
+        if (term) history.replaceState(null, '', '?q=' + encodeURIComponent(term));
+        run(term);
+      });
+
+      const initial = new URLSearchParams(location.search).get('q');
+      if (initial) { input.value = initial; run(initial); }
+    })();
+  </script>
+</body>
+</html>

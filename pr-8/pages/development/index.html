@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Development | tecnoterio</title>
+  <link rel="icon" type="image/svg+xml" href="/tecnoter.io/pr-8/favicon.svg">
+
+
+
+
+<meta name="description" content="The code side: languages, and the event-driven systems that the recent work has concentrated on. Languages and Application Development C and C++: where a dependency graph will not do it, and…">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="tecnoterio">
+<meta property="og:title" content="Development">
+<meta property="og:description" content="The code side: languages, and the event-driven systems that the recent work has concentrated on. Languages and Application Development C and C++: where a dependency graph will not do it, and…">
+<meta property="og:url" content="https://tecnoter.io/pages/development/">
+<meta property="og:image" content="https://tecnoter.io/assets/og-default.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Development">
+<meta name="twitter:description" content="The code side: languages, and the event-driven systems that the recent work has concentrated on. Languages and Application Development C and C++: where a dependency graph will not do it, and…">
+<meta name="twitter:image" content="https://tecnoter.io/assets/og-default.png">
+<link rel="canonical" href="https://tecnoter.io/pages/development/">
+<link rel="alternate" type="application/atom+xml" title="tecnoterio" href="https://tecnoter.io/atom.xml">
+
+  <link rel="stylesheet" href="/tecnoter.io/pr-8/css/terminal.css">
+</head>
+<body class="">
+  <div class="crt-roll"></div>
+<div class="crt-overlay"></div>
+
+<!-- PHYSICAL MONITOR CONTROLS -->
+<div class="hardware-controls">
+  <div class="control-group clickable-group" id="group-mode" title="Switch between CRT and HUB mode" role="button">
+    <div class="control-label">MODE</div>
+    <div class="control-switch mode-terminal" id="knob-mode">
+      <div class="switch-track">
+        <div class="switch-handle"></div>
+      </div>
+    </div>
+  </div>
+  
+  <div class="control-group clickable-group" id="group-channels" title="Switch Channels" role="button">
+    <div class="control-label">CHANNELS</div>
+    <div class="control-dial" id="knob-channels" data-channels="1">
+      <div class="dial-indicator"></div>
+    </div>
+  </div>
+
+  <div class="control-group clickable-group" id="group-debug" title="Toggle System Logging" role="button">
+    <div class="control-label">LOGS</div>
+    <div class="control-switch" id="knob-debug">
+      <div class="switch-track">
+        <div class="switch-handle"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="control-group clickable-group color-mode-control" id="group-color" title="Terminal Color Theme" role="button">
+    <div class="control-label">COLOR</div>
+    <div class="color-mode-selector">
+      <div class="color-mode-btn amber active" data-color="amber" title="Amber Mode"></div>
+      <div class="color-mode-btn green" data-color="green" title="Green Mode"></div>
+      <div class="color-mode-btn bw" data-color="bw" title="Black & White"></div>
+    </div>
+  </div>
+
+  <div class="lamps-cluster">
+    <div class="lamp-group">
+      <div class="control-label power-label">PWR</div>
+      <div class="power-lamp" id="lamp-power"></div>
+    </div>
+    <div class="lamp-group">
+      <div class="control-label link-label">LINK</div>
+      <div class="uplink-lamp" id="lamp-uplink" title="WASM System Core Status"></div>
+    </div>
+  </div>
+</div>
+
+<div class="bezel-logo clickable-group" id="logo-home" title="Go to Hub Home" role="button">
+  <img src="/tecnoter.io/pr-8/assets/tt_logo_hor.svg" alt="tecnoter logo" id="logo-image">
+</div>
+<script>
+  // Update logo color based on terminal theme
+  function updateLogoColor(color) {
+    const logo = document.getElementById('logo-image');
+    if (!logo) return;
+    
+    let filter;
+    switch(color) {
+      case 'amber':
+        filter = 'sepia(100%) hue-rotate(20deg) saturate(180%) brightness(1.1)';
+        break;
+      case 'green':
+        filter = 'sepia(100%) hue-rotate(135deg) saturate(150%) brightness(1.1)';
+        break;
+      case 'bw':
+        filter = 'grayscale(100%) brightness(1.2)';
+        break;
+      default:
+        filter = 'sepia(100%) hue-rotate(20deg) saturate(180%) brightness(1.1)';
+    }
+    logo.style.filter = filter;
+    console.log('Logo filter set to:', filter);
+  }
+  
+  // Update hub logo color
+  function updateHubLogoColor(color) {
+    const logo = document.getElementById('logo-image-hub');
+    if (!logo) return;
+    
+    let filter;
+    switch(color) {
+      case 'amber':
+        filter = 'sepia(100%) hue-rotate(20deg) saturate(180%) brightness(1.1)';
+        break;
+      case 'green':
+        filter = 'sepia(100%) hue-rotate(135deg) saturate(150%) brightness(1.1)';
+        break;
+      case 'bw':
+        filter = 'grayscale(100%) brightness(1.2)';
+        break;
+      default:
+        filter = 'sepia(100%) hue-rotate(20deg) saturate(180%) brightness(1.1)';
+    }
+    logo.style.filter = filter;
+    console.log('Hub logo filter set to:', filter);
+  }
+  
+  document.querySelectorAll('.color-mode-btn').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const color = btn.dataset.color;
+      if (!color) return;
+      document.querySelectorAll('.color-mode-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.body.classList.remove('mode-amber','mode-green','mode-bw');
+      document.body.classList.add(`mode-${color}`);
+      updateLogoColor(color);
+      updateHubLogoColor(color);
+      console.log('Color switched to: ' + color);
+    });
+  });
+  
+  // Initialize logo color on page load
+  const initialColor = document.querySelector('.color-mode-btn.active')?.dataset.color || 'amber';
+  updateLogoColor(initialColor);
+  updateHubLogoColor(initialColor);
+  
+  // Set initial terminal mode state based on current page and stored preference
+  const storedMode = sessionStorage.getItem('tecnoter_mode');
+  const currentHash = window.location.hash.substring(1); // Remove # symbol
+  const isIndexPage = currentHash === '' || currentHash === 'index';
+  // Only show terminal by default on the root page (/), not on subpages like /pages/bio/
+  const isRootPage = window.location.pathname === '/' || window.location.pathname === '';
+  
+  if (storedMode === 'HUB') {
+    document.body.classList.remove('mode-terminal');
+  } else if (storedMode === 'TERMINAL') {
+    document.body.classList.add('mode-terminal');
+  } else {
+    // Default: show terminal only on root page, hub on other pages
+    if (isRootPage) {
+      document.body.classList.add('mode-terminal');
+      console.log('Setting TERMINAL mode as default on root');
+    } else {
+      document.body.classList.remove('mode-terminal');
+      console.log('Setting HUB mode as default on subpage');
+    }
+  }
+  
+  // Synchronously update state.systemMode if possible
+  if (window.terminalSystem?.state) {
+    window.terminalSystem.state.systemMode = document.body.classList.contains('mode-terminal') ? 'TERMINAL' : 'HUB';
+  } else {
+    // Poll until terminalSystem is available, then update immediately
+    let attempts = 0;
+    const ensureTerminalMode = () => {
+      if (window.terminalSystem?.state || attempts++ > 50) {
+        if (window.terminalSystem?.state) {
+          // Only set TERMINAL mode on root page; other pages should use HUB
+          if (isRootPage) {
+            window.terminalSystem.state.systemMode = 'TERMINAL';
+          } else {
+            window.terminalSystem.state.systemMode = 'HUB';
+          }
+        }
+      } else {
+        // Use requestAnimationFrame for faster polling than setTimeout
+        requestAnimationFrame(ensureTerminalMode);
+      }
+    };
+    requestAnimationFrame(ensureTerminalMode);
+  }
+  // MODE switch - handled by listeners.js toggleMode
+  
+  // DEBUG and CHANNELS knobs are wired in listeners.js. A second listener here
+  // stopped the click before it reached the group, so the state never changed.
+</script>
+
+<style>
+.mode-terminal .control-label:not(.power-label):not(.link-label) {
+  color: #ffb000;
+  text-shadow: 0 0 8px #ffb000;
+  animation: pulse-glow 2s infinite;
+}
+.mode-terminal .power-label { color: red !important; font-weight: bold; }
+.mode-terminal .link-label { color: blue; font-weight: bold; }
+</style>
+
+  <div id="terminal" style="display: none;">
+  
+  <div id="output" role="log" aria-live="polite" aria-label="Terminal output"></div>
+  <div id="input-line">
+    <span id="prompt"></span>
+    
+    <input id="input" type="text" autofocus autocomplete="off" spellcheck="false"
+           aria-label="Terminal command" aria-describedby="prompt">
+    
+    <span id="cursor" aria-hidden="true"></span>
+    <span id="suggestion" aria-hidden="true"></span>
+  </div>
+</div>
+
+<div id="low-tech-hub" >
+  <div class="hub-frame">
+    <header class="hub-header">
+      <img src="/tecnoter.io/pr-8/assets/tt_logo_hor.svg" alt="tecnoter logo" id="logo-image-hub">
+      <h1>TECNOTER NODE 1</h1>
+    </header>
+    
+    <div class="hub-main">
+      <section class="hub-left">
+        <nav class="hub-nav">
+          <div class="nav-group">
+            <h3>DIRECTORY</h3>
+            
+            <a href="/tecnoter.io/pr-8/pages/bio/" class="hub-link" data-cmd="cat pages/bio">ABOUT</a>
+            
+            <a href="/tecnoter.io/pr-8/pages/skills/" class="hub-link" data-cmd="cat pages/skills">EXPERTISE</a>
+            
+            <a href="/tecnoter.io/pr-8/pages/services/" class="hub-link" data-cmd="cat pages/services">SERVICES</a>
+            
+            <a href="/tecnoter.io/pr-8/pages/vision/" class="hub-link" data-cmd="cat pages/vision">VISION</a>
+            
+            <a href="/tecnoter.io/pr-8/pages/contact/" class="hub-link" data-cmd="cat pages/contact">CONTACT</a>
+            
+          </div>
+          
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+          <details class="nav-details" open>
+            <summary>EXPERTISE</summary>
+            
+            <a href="/tecnoter.io/pr-8/pages/development/" class="hub-link hub-link-sub is-current" data-cmd="cat pages/development" aria-current="page">DEVELOPMENT</a>
+            
+            <a href="/tecnoter.io/pr-8/pages/systems/" class="hub-link hub-link-sub" data-cmd="cat pages/systems">SYSTEMS</a>
+            
+            <a href="/tecnoter.io/pr-8/pages/delivery/" class="hub-link hub-link-sub" data-cmd="cat pages/delivery">DELIVERY</a>
+            
+            <a href="/tecnoter.io/pr-8/pages/observability/" class="hub-link hub-link-sub" data-cmd="cat pages/observability">OBSERVABILITY</a>
+            
+            <a href="/tecnoter.io/pr-8/pages/security/" class="hub-link hub-link-sub" data-cmd="cat pages/security">SECURITY</a>
+            
+          </details>
+          <div class="nav-group">
+            <h3>SYSTEM</h3>
+            
+            <a href="/tecnoter.io/pr-8/posts/" class="hub-link">POSTS</a>
+            
+            <a href="/tecnoter.io/pr-8/tags/" class="hub-link">TAGS</a>
+            
+            <a href="/tecnoter.io/pr-8/terminal/" class="hub-link">TERMINAL</a>
+            
+            <a href="/tecnoter.io/pr-8/search/" class="hub-link">SEARCH</a>
+          </div>
+          <div class="nav-group">
+            <h3>SOCIAL</h3>
+            
+              <a href="https://github.com/tecnoterio" class="hub-link-external" target="_blank" rel="noopener noreferrer">GITHUB</a>
+            
+              <a href="https://bsky.app/profile/tecnoterio" class="hub-link-external" target="_blank" rel="noopener noreferrer">BLUESKY</a>
+            
+          </div>
+          <div class="nav-group">
+            <h3>INTERACT</h3>
+            <span class="hub-link">BOOKMARK NODE: CTRL+D (CMD+D ON MAC)</span>
+          </div>
+        </nav>
+      </section>
+
+      <section class="hub-right">
+        
+           <h3>DEVELOPMENT</h3>
+           <div class="hub-article-content">
+             <p>The code side: languages, and the event-driven systems that the recent work has concentrated on.</p>
+<h2 id="languages-and-application-development">Languages and Application Development</h2>
+<ul>
+<li><strong>C and C++</strong>: where a dependency graph will not do it, and where owning
+the memory is a feature rather than a burden</li>
+<li><strong>Go</strong>: services, CLIs, and anything that has to be a single binary with
+predictable behaviour under load</li>
+<li><strong>Python</strong>: the default for tooling, automation, and the parts of a system
+that change more often than they are measured</li>
+<li><strong>TypeScript and Node</strong>: the parts of a product with a real interface, and
+the build discipline that makes deploying them reversible</li>
+<li><strong>Interfaces</strong>: HTTP and REST as the default, gRPC and protobuf where a
+contract has to be shared across languages, SSE or WebSockets when the
+traffic is genuinely bidirectional</li>
+<li><strong>Application architecture</strong>: service boundaries that follow the data,
+domain models that survive a schema change, and a preference for a
+well-factored monolith over microservices that are not</li>
+<li><strong>Performance-sensitive code</strong>: profiling before optimising, and knowing
+when the bottleneck is a round trip rather than a function call</li>
+</ul>
+<h2 id="event-driven-systems">Event-Driven Systems</h2>
+<p>Work that happens in the background, decoupled from the request, so one slow
+dependency does not take the product down. The area where the work has
+concentrated most recently, and the one with the most to get wrong. Search
+terms: asynchronous, messaging, queue, Kafka, streaming, microservices, saga.</p>
+<ul>
+<li><strong>Modelling events</strong>: what a fact is versus what a command is, naming that
+survives contact with other teams, and event schemas as an API you cannot
+quietly change</li>
+<li><strong>Delivery semantics</strong>: at-least-once as the default, what exactly-once
+costs, and idempotent consumers written so that redelivery is boring</li>
+<li><strong>Ordering</strong>: keys and partitions chosen to put related work in one place,
+and the aggregate that is too hot to be one</li>
+<li><strong>The transactional outbox</strong>: writing the state change and the event in one
+step, which removes the dual-write problem that otherwise loses messages
+silently</li>
+<li><strong>Schema evolution</strong>: adding fields, tolerating what old consumers do with
+a new message, and migrations that do not require a coordinated stop</li>
+<li><strong>Replay and recovery</strong>: rebuilding state from the log, resetting a poison
+message, and the difference between a consumer you can restart and one you
+can only replace</li>
+<li><strong>Backpressure</strong>: what happens when a consumer slows, how the queue behaves
+before it fails, and where the retry storm starts</li>
+<li><strong>Kafka in production</strong>: partition and key design, consumer groups,
+rebalancing, retention as a business decision, and using it as a log rather
+than a message bus</li>
+<li><strong>Coordination</strong>: sagas, compensating actions, and admitting which
+multi-step processes are allowed to be eventually consistent</li>
+</ul>
+
+           </div>
+        
+        <div class="hub-footer-nav">
+          <button class="hub-back" id="hub-back" style="display:none;">&laquo; BACK TO INDEX</button>
+          <div id="hub-posts-fallback" class="hub-post-list">
+            <h4>RECENT LOGS</h4>
+            
+            
+              
+              <div class="hub-post-item">
+                <span class="hub-post-date">[2026-03-06]</span>
+                <a href="/tecnoter.io/pr-8/posts/the-build-was-green-and-the-pipeline-was-lying/" class="hub-post-link">The Build Was Green and the Pipeline Was Lying</a>
+              </div>
+              
+            
+              
+              <div class="hub-post-item">
+                <span class="hub-post-date">[2026-03-02]</span>
+                <a href="/tecnoter.io/pr-8/posts/we-deleted-a-dashboard-and-incident-time-went-down/" class="hub-post-link">We Deleted a Dashboard and Incident Time Went Down</a>
+              </div>
+              
+            
+              
+              <div class="hub-post-item">
+                <span class="hub-post-date">[2026-02-26]</span>
+                <a href="/tecnoter.io/pr-8/posts/backpressure-is-where-good-queues-go-to-die/" class="hub-post-link">Backpressure Is Where Good Queues Go to Die</a>
+              </div>
+              
+            
+              
+              <div class="hub-post-item">
+                <span class="hub-post-date">[2026-02-22]</span>
+                <a href="/tecnoter.io/pr-8/posts/we-ran-out-of-connection-pool-not-database/" class="hub-post-link">We Ran Out of Connection Pool, Not Database</a>
+              </div>
+              
+            
+              
+              <div class="hub-post-item">
+                <span class="hub-post-date">[2026-02-18]</span>
+                <a href="/tecnoter.io/pr-8/posts/the-oom-killer-chose-wrong/" class="hub-post-link">The OOM Killer Chose Wrong, and That Was Predictable</a>
+              </div>
+              
+            
+              
+            <a href="/tecnoter.io/pr-8/posts/" class="hub-post-more">All logs &raquo;</a>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <footer class="hub-footer">
+      <div class="hub-wisdom" style="margin-bottom: 10px; color: #00ff66; opacity: 0.7; font-style: italic;">
+        Simplicity is the soul of efficiency.
+      </div>
+      <span>SECURE PLAIN-TEXT HUB ACCESS v2.5</span>
+      <button class="mode-revert" id="revert-terminal">RE-ENGAGE CRT TERMINAL</button>
+    </footer>
+  </div>
+</div>
+
+
+
+  
+  <script>
+    window.isInternalPage = true;
+    window.SITE_BASE = "/tecnoter.io/pr-8";
+  </script>
+  <script type="module" src="/tecnoter.io/pr-8/js/terminal.js"></script>
+</body>
+</html>

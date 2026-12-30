@@ -1,0 +1,306 @@
+import { state, syncState, setState, initWasm, wasm, runKernel, loadContent } from './system.js';
+
+/* -------------------------
+   SESSIONS & LOGOUT
+-------------------------- */
+
+let input, output, print, getPS1, updatePrompt, initUIElements, run, initListeners;
+
+function logout() {
+  setState({ loginState: "UNINITIALIZED" });
+  setState({ currentUser: "guest" });
+  setState({ cwd: "/" });
+  if (updatePrompt) updatePrompt();
+  if (output) output.innerHTML = "";
+  if (print) print("Session terminated. Logging out...");
+  setTimeout(boot, 1000);
+}
+
+/* -------------------------
+   BOOT SEQUENCE
+-------------------------- */
+async function boot() {
+  setState({ loginState: "BOOT" });
+  if (updatePrompt) updatePrompt();
+  // readonly, not disabled: a disabled element loses focus, and focus
+  // landing on <body> mid-boot is silent disorientation for anyone
+  // navigating by keyboard or listening to announcements.
+  if (input) { input.readOnly = true; input.blur(); }
+  
+  const currentWasm = window.terminalSystem?.wasm || wasm;
+
+  if (currentWasm) {
+    const response = runKernel("_boot");
+    if (response && response.handled) {
+      const hasHash = !!window.location.hash;
+      const delay = hasHash ? 50 : 150;
+
+      for (const lineObj of response.lines) {
+        if (print) print(lineObj.text, lineObj.lineType);
+        await new Promise(resolve => setTimeout(resolve, Math.random() * delay + (delay/2)));
+      }
+      
+      if (response.state) {
+        syncState(response.state);
+        if (updatePrompt) updatePrompt();
+      }
+    }
+  } else {
+    if (print) {
+        print("SYSTEM CORE: ASYNC LOADING...", "bbs-footer");
+        await new Promise(r => setTimeout(r, 1000));
+        print("TECNOTER.IO(TM) V2.0 (JS-FALLBACK)");
+        print("WARNING: WASM CORE OFFLINE");
+        print("");
+    }
+  }
+
+  startLoginProcess();
+}
+
+async function simulateTyping(text) {
+  if (!input) return;
+  input.value = "";
+  const body = document.body;
+  
+  for (let i = 0; i < text.length; i++) {
+    input.value += text[i];
+    input.dispatchEvent(new Event('input'));
+    
+    if (Math.random() > 0.8) {
+      body.classList.add('glitch');
+      setTimeout(() => body.classList.remove('glitch'), 50);
+    }
+    
+    await new Promise(resolve => setTimeout(resolve, 50 + Math.random() * 100));
+  }
+  await new Promise(resolve => setTimeout(resolve, 500));
+}
+
+function startLoginProcess() {
+  setState({ loginState: "LOGIN" });
+  if (updatePrompt) updatePrompt();
+  if (input) {
+    input.readOnly = false;
+    input.focus();
+  }
+  
+  const indicator = print ? print("", "auto-login-indicator") : null;
+  if (!indicator) return;
+
+  let timeLeft = 10;
+
+  const updateIndicator = () => {
+    const barWidth = 20;
+    const filled = Math.round((10 - timeLeft) / 10 * barWidth);
+    const bar = "[" + "=".repeat(filled) + ">" + " ".repeat(barWidth - filled) + "]";
+    indicator.innerHTML = `Auto-login as 'guest' in ${timeLeft}s ${bar} <span class="skip-btn" id="skip-login">[Login Now]</span> <span class="skip-btn bbs-btn" id="bbs-login">[Enter BBS]</span>`;
+    
+    const skipBtn = document.getElementById('skip-login');
+    if (skipBtn) {
+        skipBtn.onclick = async () => {
+          if (state.loginTicker) clearInterval(state.loginTicker);
+          document.querySelectorAll(".auto-login-indicator").forEach(i => i.remove());
+          await simulateTyping("guest");
+          handleLogin('guest');
+        };
+    }
+    
+    const bbsBtn = document.getElementById('bbs-login');
+    if (bbsBtn) {
+        bbsBtn.onclick = async () => {
+          if (state.loginTicker) clearInterval(state.loginTicker);
+          document.querySelectorAll(".auto-login-indicator").forEach(i => i.remove());
+          await simulateTyping("bbs");
+          handleLogin('bbs');
+        };
+    }
+  };
+
+  updateIndicator();
+
+  state.loginTicker = setInterval(async () => {
+    timeLeft--;
+    updateIndicator();
+    if (timeLeft <= 0) {
+      clearInterval(state.loginTicker);
+      document.querySelectorAll(".auto-login-indicator").forEach(i => i.remove());
+      await simulateTyping("guest");
+      handleLogin("guest");
+    }
+  }, 1000);
+}
+
+async function handleLogin(user) {
+  if (state.loginTicker) clearInterval(state.loginTicker);
+  document.querySelectorAll(".auto-login-indicator").forEach(i => i.remove());
+  
+  const username = (user || "").toLowerCase().trim();
+
+  if (state.loginState === "LOGIN") {
+    if (!username) return;
+    setState({ loginState: "AUTHENTICATING" });
+    if (updatePrompt) updatePrompt();
+    if (input) input.value = "";
+
+    const currentWasm = window.terminalSystem?.wasm || wasm;
+    if (currentWasm) {
+      const response = runKernel(`_login ${username}`);
+      if (response && response.handled) {
+        for (const lineObj of response.lines) {
+          if (print) print(lineObj.text, lineObj.lineType);
+        }
+
+        if (response.state) {
+          syncState(response.state);
+
+          if (state.loginState === "LOGIN") {
+             if (updatePrompt) updatePrompt();
+             setTimeout(startLoginProcess, 1000);
+          } else if (state.loginState === "PASSWORD") {
+             if (updatePrompt) updatePrompt();
+             await new Promise(resolve => setTimeout(resolve, 800));
+          } else if (state.loginState === "PROMPT" || state.loginState === "BBS_MAIN") {
+             // Success - finishLogin or enterBBS will update prompt after their MOTD
+             if (state.loginState === "BBS_MAIN") {
+                import('./bbs.js').then(m => m.enterBBS());
+             } else {
+                finishLogin();
+             }
+          }
+        }
+      }
+    } else {
+        setState({ currentUser: username });
+        finishLogin();
+    }
+  }
+}
+
+function finishLogin() {
+  setState({ loginState: "PROMPT" });
+  // Draw the prompt now. The MOTD below prints after an import, and the prompt
+  // should not wait for it.
+  if (updatePrompt) updatePrompt();
+  
+  if (input) {
+    input.value = "";
+    input.readOnly = false;
+    input.focus();
+    input.dispatchEvent(new Event('input'));
+  }
+
+  // Use WASM MOTD
+  import('./commands.js').then(m => {
+      m.run("motd");
+      
+      const hash = (window.location.hash || "").substring(1);
+      // Don't cat bio if it's already in the motd
+      if (hash && hash !== "bio") {
+        handleHash();
+      }
+      if (updatePrompt) updatePrompt();
+  });
+}
+
+function handleHash() {
+  const hash = window.location.hash.substring(1);
+  if (hash) {
+    import('./commands.js').then(m => {
+        if (print) print(`${getPS1()} cat ${hash}`);
+        m.run(`cat ${hash}`);
+    });
+  }
+}
+
+window.addEventListener("hashchange", () => {
+  if (state.loginState === "PROMPT") handleHash();
+});
+
+window.addEventListener("terminal-logout", () => {
+  logout();
+});
+
+/* -------------------------
+   INIT
+-------------------------- */
+
+function initTerminal() {
+  // A media query cannot reach this one, because the flicker is added from a
+  // timer rather than from CSS. It has to ask.
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  setInterval(() => {
+    if (reduceMotion?.matches) return;
+    const rand = Math.random();
+    const body = document.body;
+    if (rand < 0.01) {
+      body.classList.add('strong-flicker');
+      setTimeout(() => body.classList.remove('strong-flicker'), 500 + Math.random() * 1000);
+    }
+  }, 10000);
+
+  // Dynamic imports inside init function to break early circular dependency chains
+  // The kernel fetches index.json and loads it, then the display modules start.
+  // SITE_BASE is empty on the live site and set to a subfolder path for PR previews.
+  // The shell starts either way: without content it has no posts or pages to list,
+  // but a terminal that refuses to start is worse than an empty one.
+  loadContent((window.SITE_BASE || "") + "/index.json").then(
+    () => startShell(),
+    (err) => {
+      console.error("Error loading system content:", err);
+      startShell();
+    },
+  );
+}
+
+/**
+ * Load the display modules and wire the shell together.
+ *
+ * This was written out twice — once after a successful content fetch and once
+ * after a failed one — and the copies had already drifted: the failure path
+ * lost the `!window.isInternalPage` guard, so a failed fetch on an internal page
+ * booted the terminal where the success path deliberately would not.
+ */
+async function startShell() {
+  const [uiModule, commandsModule, listenersModule] = await Promise.all([
+    import('./ui.js'),
+    import('./commands.js'),
+    import('./listeners.js')
+  ]);
+
+  initUIElements = uiModule.initUIElements;
+  print = uiModule.print;
+  updatePrompt = uiModule.updatePrompt;
+  getPS1 = uiModule.getPS1;
+  run = commandsModule.run;
+  initListeners = listenersModule.initListeners;
+
+  if (!initUIElements()) {
+    console.warn("UI elements not found during initTerminal");
+  }
+
+  input = uiModule.input;
+  output = uiModule.output;
+
+  initListeners({ onLogout: logout, onLogin: handleLogin });
+
+  if (state.systemMode === 'TERMINAL' && !window.isInternalPage) {
+    boot();
+  } else {
+    print("KERNEL LOADED (JS-WASM GATEWAY ONLINE)", "bbs-footer");
+  }
+}
+
+window.terminalBoot = boot;
+// Start everything
+initWasm().then(() => {
+    // Proactive sync of uplink lamp after wasm load
+    setTimeout(() => {
+      if (window.terminalUI?.updateUplinkStatus) {
+          window.terminalUI.updateUplinkStatus();
+      }
+    }, 100);
+    initTerminal();
+}).catch(err => {
+    console.error("Critical System Error:", err);
+});

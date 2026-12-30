@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Delivery | tecnoterio</title>
+  <link rel="icon" type="image/svg+xml" href="/tecnoter.io/pr-8/favicon.svg">
+
+
+
+
+<meta name="description" content="Clusters, pipelines, supply chain, and the AI-assisted layer that is optional by design. Kubernetes and GitOps Making production match what the repository says, automatically, instead of dri…">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="tecnoterio">
+<meta property="og:title" content="Delivery">
+<meta property="og:description" content="Clusters, pipelines, supply chain, and the AI-assisted layer that is optional by design. Kubernetes and GitOps Making production match what the repository says, automatically, instead of dri…">
+<meta property="og:url" content="https://tecnoter.io/pages/delivery/">
+<meta property="og:image" content="https://tecnoter.io/assets/og-default.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Delivery">
+<meta name="twitter:description" content="Clusters, pipelines, supply chain, and the AI-assisted layer that is optional by design. Kubernetes and GitOps Making production match what the repository says, automatically, instead of dri…">
+<meta name="twitter:image" content="https://tecnoter.io/assets/og-default.png">
+<link rel="canonical" href="https://tecnoter.io/pages/delivery/">
+<link rel="alternate" type="application/atom+xml" title="tecnoterio" href="https://tecnoter.io/atom.xml">
+
+  <link rel="stylesheet" href="/tecnoter.io/pr-8/css/terminal.css">
+</head>
+<body class="">
+  <div class="crt-roll"></div>
+<div class="crt-overlay"></div>
+
+<!-- PHYSICAL MONITOR CONTROLS -->
+<div class="hardware-controls">
+  <div class="control-group clickable-group" id="group-mode" title="Switch between CRT and HUB mode" role="button">
+    <div class="control-label">MODE</div>
+    <div class="control-switch mode-terminal" id="knob-mode">
+      <div class="switch-track">
+        <div class="switch-handle"></div>
+      </div>
+    </div>
+  </div>
+  
+  <div class="control-group clickable-group" id="group-channels" title="Switch Channels" role="button">
+    <div class="control-label">CHANNELS</div>
+    <div class="control-dial" id="knob-channels" data-channels="1">
+      <div class="dial-indicator"></div>
+    </div>
+  </div>
+
+  <div class="control-group clickable-group" id="group-debug" title="Toggle System Logging" role="button">
+    <div class="control-label">LOGS</div>
+    <div class="control-switch" id="knob-debug">
+      <div class="switch-track">
+        <div class="switch-handle"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="control-group clickable-group color-mode-control" id="group-color" title="Terminal Color Theme" role="button">
+    <div class="control-label">COLOR</div>
+    <div class="color-mode-selector">
+      <div class="color-mode-btn amber active" data-color="amber" title="Amber Mode"></div>
+      <div class="color-mode-btn green" data-color="green" title="Green Mode"></div>
+      <div class="color-mode-btn bw" data-color="bw" title="Black & White"></div>
+    </div>
+  </div>
+
+  <div class="lamps-cluster">
+    <div class="lamp-group">
+      <div class="control-label power-label">PWR</div>
+      <div class="power-lamp" id="lamp-power"></div>
+    </div>
+    <div class="lamp-group">
+      <div class="control-label link-label">LINK</div>
+      <div class="uplink-lamp" id="lamp-uplink" title="WASM System Core Status"></div>
+    </div>
+  </div>
+</div>
+
+<div class="bezel-logo clickable-group" id="logo-home" title="Go to Hub Home" role="button">
+  <img src="/tecnoter.io/pr-8/assets/tt_logo_hor.svg" alt="tecnoter logo" id="logo-image">
+</div>
+<script>
+  // Update logo color based on terminal theme
+  function updateLogoColor(color) {
+    const logo = document.getElementById('logo-image');
+    if (!logo) return;
+    
+    let filter;
+    switch(color) {
+      case 'amber':
+        filter = 'sepia(100%) hue-rotate(20deg) saturate(180%) brightness(1.1)';
+        break;
+      case 'green':
+        filter = 'sepia(100%) hue-rotate(135deg) saturate(150%) brightness(1.1)';
+        break;
+      case 'bw':
+        filter = 'grayscale(100%) brightness(1.2)';
+        break;
+      default:
+        filter = 'sepia(100%) hue-rotate(20deg) saturate(180%) brightness(1.1)';
+    }
+    logo.style.filter = filter;
+    console.log('Logo filter set to:', filter);
+  }
+  
+  // Update hub logo color
+  function updateHubLogoColor(color) {
+    const logo = document.getElementById('logo-image-hub');
+    if (!logo) return;
+    
+    let filter;
+    switch(color) {
+      case 'amber':
+        filter = 'sepia(100%) hue-rotate(20deg) saturate(180%) brightness(1.1)';
+        break;
+      case 'green':
+        filter = 'sepia(100%) hue-rotate(135deg) saturate(150%) brightness(1.1)';
+        break;
+      case 'bw':
+        filter = 'grayscale(100%) brightness(1.2)';
+        break;
+      default:
+        filter = 'sepia(100%) hue-rotate(20deg) saturate(180%) brightness(1.1)';
+    }
+    logo.style.filter = filter;
+    console.log('Hub logo filter set to:', filter);
+  }
+  
+  document.querySelectorAll('.color-mode-btn').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const color = btn.dataset.color;
+      if (!color) return;
+      document.querySelectorAll('.color-mode-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.body.classList.remove('mode-amber','mode-green','mode-bw');
+      document.body.classList.add(`mode-${color}`);
+      updateLogoColor(color);
+      updateHubLogoColor(color);
+      console.log('Color switched to: ' + color);
+    });
+  });
+  
+  // Initialize logo color on page load
+  const initialColor = document.querySelector('.color-mode-btn.active')?.dataset.color || 'amber';
+  updateLogoColor(initialColor);
+  updateHubLogoColor(initialColor);
+  
+  // Set initial terminal mode state based on current page and stored preference
+  const storedMode = sessionStorage.getItem('tecnoter_mode');
+  const currentHash = window.location.hash.substring(1); // Remove # symbol
+  const isIndexPage = currentHash === '' || currentHash === 'index';
+  // Only show terminal by default on the root page (/), not on subpages like /pages/bio/
+  const isRootPage = window.location.pathname === '/' || window.location.pathname === '';
+  
+  if (storedMode === 'HUB') {
+    document.body.classList.remove('mode-terminal');
+  } else if (storedMode === 'TERMINAL') {
+    document.body.classList.add('mode-terminal');
+  } else {
+    // Default: show terminal only on root page, hub on other pages
+    if (isRootPage) {
+      document.body.classList.add('mode-terminal');
+      console.log('Setting TERMINAL mode as default on root');
+    } else {
+      document.body.classList.remove('mode-terminal');
+      console.log('Setting HUB mode as default on subpage');
+    }
+  }
+  
+  // Synchronously update state.systemMode if possible
+  if (window.terminalSystem?.state) {
+    window.terminalSystem.state.systemMode = document.body.classList.contains('mode-terminal') ? 'TERMINAL' : 'HUB';
+  } else {
+    // Poll until terminalSystem is available, then update immediately
+    let attempts = 0;
+    const ensureTerminalMode = () => {
+      if (window.terminalSystem?.state || attempts++ > 50) {
+        if (window.terminalSystem?.state) {
+          // Only set TERMINAL mode on root page; other pages should use HUB
+          if (isRootPage) {
+            window.terminalSystem.state.systemMode = 'TERMINAL';
+          } else {
+            window.terminalSystem.state.systemMode = 'HUB';
+          }
+        }
+      } else {
+        // Use requestAnimationFrame for faster polling than setTimeout
+        requestAnimationFrame(ensureTerminalMode);
+      }
+    };
+    requestAnimationFrame(ensureTerminalMode);
+  }
+  // MODE switch - handled by listeners.js toggleMode
+  
+  // DEBUG and CHANNELS knobs are wired in listeners.js. A second listener here
+  // stopped the click before it reached the group, so the state never changed.
+</script>
+
+<style>
+.mode-terminal .control-label:not(.power-label):not(.link-label) {
+  color: #ffb000;
+  text-shadow: 0 0 8px #ffb000;
+  animation: pulse-glow 2s infinite;
+}
+.mode-terminal .power-label { color: red !important; font-weight: bold; }
+.mode-terminal .link-label { color: blue; font-weight: bold; }
+</style>
+
+  <div id="terminal" style="display: none;">
+  
+  <div id="output" role="log" aria-live="polite" aria-label="Terminal output"></div>
+  <div id="input-line">
+    <span id="prompt"></span>
+    
+    <input id="input" type="text" autofocus autocomplete="off" spellcheck="false"
+           aria-label="Terminal command" aria-describedby="prompt">
+    
+    <span id="cursor" aria-hidden="true"></span>
+    <span id="suggestion" aria-hidden="true"></span>
+  </div>
+</div>
+
+<div id="low-tech-hub" >
+  <div class="hub-frame">
+    <header class="hub-header">
+      <img src="/tecnoter.io/pr-8/assets/tt_logo_hor.svg" alt="tecnoter logo" id="logo-image-hub">
+      <h1>TECNOTER NODE 1</h1>
+    </header>
+    
+    <div class="hub-main">
+      <section class="hub-left">
+        <nav class="hub-nav">
+          <div class="nav-group">
+            <h3>DIRECTORY</h3>
+            
+            <a href="/tecnoter.io/pr-8/pages/bio/" class="hub-link" data-cmd="cat pages/bio">ABOUT</a>
+            
+            <a href="/tecnoter.io/pr-8/pages/skills/" class="hub-link" data-cmd="cat pages/skills">EXPERTISE</a>
+            
+            <a href="/tecnoter.io/pr-8/pages/services/" class="hub-link" data-cmd="cat pages/services">SERVICES</a>
+            
+            <a href="/tecnoter.io/pr-8/pages/vision/" class="hub-link" data-cmd="cat pages/vision">VISION</a>
+            
+            <a href="/tecnoter.io/pr-8/pages/contact/" class="hub-link" data-cmd="cat pages/contact">CONTACT</a>
+            
+          </div>
+          
+          
+            
+          
+            
+          
+            
+          
+            
+          
+            
+          
+          <details class="nav-details" open>
+            <summary>EXPERTISE</summary>
+            
+            <a href="/tecnoter.io/pr-8/pages/development/" class="hub-link hub-link-sub" data-cmd="cat pages/development">DEVELOPMENT</a>
+            
+            <a href="/tecnoter.io/pr-8/pages/systems/" class="hub-link hub-link-sub" data-cmd="cat pages/systems">SYSTEMS</a>
+            
+            <a href="/tecnoter.io/pr-8/pages/delivery/" class="hub-link hub-link-sub is-current" data-cmd="cat pages/delivery" aria-current="page">DELIVERY</a>
+            
+            <a href="/tecnoter.io/pr-8/pages/observability/" class="hub-link hub-link-sub" data-cmd="cat pages/observability">OBSERVABILITY</a>
+            
+            <a href="/tecnoter.io/pr-8/pages/security/" class="hub-link hub-link-sub" data-cmd="cat pages/security">SECURITY</a>
+            
+          </details>
+          <div class="nav-group">
+            <h3>SYSTEM</h3>
+            
+            <a href="/tecnoter.io/pr-8/posts/" class="hub-link">POSTS</a>
+            
+            <a href="/tecnoter.io/pr-8/tags/" class="hub-link">TAGS</a>
+            
+            <a href="/tecnoter.io/pr-8/terminal/" class="hub-link">TERMINAL</a>
+            
+            <a href="/tecnoter.io/pr-8/search/" class="hub-link">SEARCH</a>
+          </div>
+          <div class="nav-group">
+            <h3>SOCIAL</h3>
+            
+              <a href="https://github.com/tecnoterio" class="hub-link-external" target="_blank" rel="noopener noreferrer">GITHUB</a>
+            
+              <a href="https://bsky.app/profile/tecnoterio" class="hub-link-external" target="_blank" rel="noopener noreferrer">BLUESKY</a>
+            
+          </div>
+          <div class="nav-group">
+            <h3>INTERACT</h3>
+            <span class="hub-link">BOOKMARK NODE: CTRL+D (CMD+D ON MAC)</span>
+          </div>
+        </nav>
+      </section>
+
+      <section class="hub-right">
+        
+           <h3>DELIVERY</h3>
+           <div class="hub-article-content">
+             <p>Clusters, pipelines, supply chain, and the AI-assisted layer that is optional by design.</p>
+<h2 id="kubernetes-and-gitops">Kubernetes and GitOps</h2>
+<p>Making production match what the repository says, automatically, instead of
+drifting away from it over a series of careful manual fixes. Search terms:
+containers, orchestration, Helm, Argo CD, cluster, deployment, GitOps.</p>
+<ul>
+<li><strong>Cluster lifecycle</strong>: bootstrapping, version skew, control plane upgrades,
+and node pools that are replaced rather than patched</li>
+<li><strong>etcd</strong>: backup and restore that has actually been tested, defragmentation,
+and certificate rotation</li>
+<li><strong>CNI and storage</strong>: installing and debugging the network layer, and CSI
+drivers and their failure modes</li>
+<li><strong>Workloads</strong>: deployments, stateful sets with real volume semantics,
+daemonsets, and resource requests and limits set from measured usage
+rather than guesses</li>
+<li><strong>Packaging</strong>: Helm charts built for reuse, Kustomize overlays per
+environment, and rendering in CI so the applied manifest is reviewable</li>
+<li><strong>Argo CD</strong>: continuous reconciliation, sync windows and waves,
+self-heal, drift alerting, ApplicationSets across clusters, and
+project-scoped RBAC so a team cannot sync what it does not own</li>
+<li><strong>Argo Workflows and Rollouts</strong>: DAG-style data and batch pipelines,
+artifact repositories, and progressive delivery with automated analysis
+gating canaries on real metrics</li>
+<li><strong>Operators</strong>: writing controllers and CRDs when a Deployment manifest
+genuinely cannot express the lifecycle</li>
+<li><strong>Autoscaling</strong>: HPA against a useful metric, VPA, KEDA, and cluster
+autoscaler behaviour under a real workload</li>
+<li><strong>Networking</strong>: Ingress, Gateway API, NetworkPolicy as a default-deny
+baseline, and service meshes only where the problem is real</li>
+<li><strong>Podman and rootless containers</strong>: where running a daemon as root is not
+an option, including the UID mapping that quietly breaks volume ownership</li>
+<li><strong>Troubleshooting under pressure</strong>: the ordered path from a failing
+admission webhook to a pending pod to a CrashLoopBackOff, and what
+<code>describe</code> does not tell you</li>
+</ul>
+<h2 id="ci-cd-and-delivery-pipelines">CI/CD and Delivery Pipelines</h2>
+<p>The most common engagement we take, and the one where a team's velocity is
+either compounding or eroding. Search terms: build automation, automated
+testing, deployment, release, runner, monorepo.</p>
+<ul>
+<li><strong>Platform choice</strong>: GitHub Actions, GitLab CI, Jenkins, and Drone, chosen
+to fit the team already rather than to fit our preference</li>
+<li><strong>Pipeline design</strong>: fast feedback on the left, slow and expensive checks
+on the right, and making the safe path also the quick one so nobody skips
+it under deadline</li>
+<li><strong>Reuse</strong>: shared workflows, composite actions, pipeline libraries, and
+conventions that a new service inherits without a meeting</li>
+<li><strong>Build efficiency</strong>: caching layers that do not go stale, matrix builds
+that fan out where it pays, and cutting a ten-minute pipeline to two</li>
+<li><strong>Environments and promotion</strong>: what moves to staging, what is promoted
+unchanged, and making the path from merge to production boring</li>
+<li><strong>Monorepo pipelines</strong>: affected-change detection, build graphs, and
+keeping CI proportional to what actually changed</li>
+<li><strong>Test strategy</strong>: unit, integration, contract, and end-to-end placed by
+what they catch, with flaky tests treated as bugs rather than retried until
+green</li>
+<li><strong>Release engineering</strong>: semantic versioning, changelogs generated from
+commits, image tagging by digest, reproducible builds</li>
+<li><strong>Secrets in CI</strong>: OIDC federation instead of long-lived API keys, scoped
+permissions, and no credential that outlives the job that needs it</li>
+<li><strong>Runner strategy</strong>: ephemeral and self-hosted runners, isolation between
+untrusted builds, and keeping build output from being a supply chain
+attack surface</li>
+<li><strong>Self-hosted runners on Kubernetes</strong>: autoscaled, ephemeral, and not a
+long-lived machine holding a registration token</li>
+</ul>
+<h2 id="supply-chain-security">Supply Chain Security</h2>
+<p>Making sure nobody can ship compromised code into your production, and that
+you can prove where any deployment came from. Search terms: SBOM, signing,
+provenance, dependency, CVE, supply chain, attestation.</p>
+<ul>
+<li><strong>SBOM generation</strong>: per build, in the format auditors and tooling already
+consume</li>
+<li><strong>Signing and verification</strong>: Sigstore or cosign, verification at
+admission, and a cluster that refuses unsigned images</li>
+<li><strong>Provenance</strong>: SLSA-aligned build attestations, so an artefact can be
+traced to the source and the workflow that produced it</li>
+<li><strong>Dependency management</strong>: pinning, update automation with review rather
+than blind merging, and lockfiles treated as security controls</li>
+<li><strong>Vulnerability management</strong>: scanning that produces triage rather than a
+dashboard nobody reads, with severity weighed against exploitability in the
+actual environment</li>
+<li><strong>Hardening the pipeline itself</strong>: least-privilege workflow permissions,
+pinned third-party actions by digest, and pull_request versus pull_request_target
+handled correctly</li>
+</ul>
+<h2 id="ai-assisted-delivery">AI-Assisted Delivery</h2>
+<p>This is a genuinely optional layer, and a client gets the same pipeline
+whether they take it or not. The useful question is never "do you use AI" but
+"does it measurably beat what you have now, and what happens when it is
+wrong".</p>
+<h3 id="where-it-earns-its-place">Where it earns its place</h3>
+<ul>
+<li><strong>Test generation</strong>: coverage on the paths that need it, reviewed as
+carefully as the code it covers</li>
+<li><strong>Review assistance</strong>: first-pass review for correctness, security smells,
+and missed cases, with a human owning the merge decision</li>
+<li><strong>Pipeline debugging</strong>: reading a failed job, correlating the logs, and
+proposing the fix rather than leaving a wall of output</li>
+<li><strong>Migration and bulk change</strong>: the mechanical parts of a framework or
+language upgrade, where volume is the problem and review is the bottleneck</li>
+<li><strong>Documentation from the code</strong>: keeping runbooks and reference docs from
+drifting out of date</li>
+<li><strong>Flaky test triage</strong>: identifying the ordering or timing assumption
+behind an intermittent failure</li>
+</ul>
+<h3 id="what-we-do-not-do-with-it">What we do not do with it</h3>
+<ul>
+<li><strong>No unreviewed code to production.</strong> Every change is read by a person who
+is accountable for it</li>
+<li><strong>No secrets or production data into a model.</strong> Bounded context, and the
+pipeline is designed so a leak is not possible</li>
+<li><strong>No self-hosted models on client infrastructure unless asked.</strong> The
+default is a vendor under an agreement the client has reviewed</li>
+<li><strong>No capability claimed without a baseline.</strong> If it does not measurably
+beat the manual path on your workload, it does not go in</li>
+<li><strong>No added dependency on a provider's model.</strong> Swapping it out stays
+possible, and the fallback is designed in from the start</li>
+</ul>
+
+           </div>
+        
+        <div class="hub-footer-nav">
+          <button class="hub-back" id="hub-back" style="display:none;">&laquo; BACK TO INDEX</button>
+          <div id="hub-posts-fallback" class="hub-post-list">
+            <h4>RECENT LOGS</h4>
+            
+            
+              
+              <div class="hub-post-item">
+                <span class="hub-post-date">[2026-03-06]</span>
+                <a href="/tecnoter.io/pr-8/posts/the-build-was-green-and-the-pipeline-was-lying/" class="hub-post-link">The Build Was Green and the Pipeline Was Lying</a>
+              </div>
+              
+            
+              
+              <div class="hub-post-item">
+                <span class="hub-post-date">[2026-03-02]</span>
+                <a href="/tecnoter.io/pr-8/posts/we-deleted-a-dashboard-and-incident-time-went-down/" class="hub-post-link">We Deleted a Dashboard and Incident Time Went Down</a>
+              </div>
+              
+            
+              
+              <div class="hub-post-item">
+                <span class="hub-post-date">[2026-02-26]</span>
+                <a href="/tecnoter.io/pr-8/posts/backpressure-is-where-good-queues-go-to-die/" class="hub-post-link">Backpressure Is Where Good Queues Go to Die</a>
+              </div>
+              
+            
+              
+              <div class="hub-post-item">
+                <span class="hub-post-date">[2026-02-22]</span>
+                <a href="/tecnoter.io/pr-8/posts/we-ran-out-of-connection-pool-not-database/" class="hub-post-link">We Ran Out of Connection Pool, Not Database</a>
+              </div>
+              
+            
+              
+              <div class="hub-post-item">
+                <span class="hub-post-date">[2026-02-18]</span>
+                <a href="/tecnoter.io/pr-8/posts/the-oom-killer-chose-wrong/" class="hub-post-link">The OOM Killer Chose Wrong, and That Was Predictable</a>
+              </div>
+              
+            
+              
+            <a href="/tecnoter.io/pr-8/posts/" class="hub-post-more">All logs &raquo;</a>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <footer class="hub-footer">
+      <div class="hub-wisdom" style="margin-bottom: 10px; color: #00ff66; opacity: 0.7; font-style: italic;">
+        Simplicity is the soul of efficiency.
+      </div>
+      <span>SECURE PLAIN-TEXT HUB ACCESS v2.5</span>
+      <button class="mode-revert" id="revert-terminal">RE-ENGAGE CRT TERMINAL</button>
+    </footer>
+  </div>
+</div>
+
+
+
+  
+  <script>
+    window.isInternalPage = true;
+    window.SITE_BASE = "/tecnoter.io/pr-8";
+  </script>
+  <script type="module" src="/tecnoter.io/pr-8/js/terminal.js"></script>
+</body>
+</html>

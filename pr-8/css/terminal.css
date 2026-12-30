@@ -1,0 +1,837 @@
+/* ==========================================================================
+   1. CORE & BASE STYLES
+   ========================================================================== */
+
+/* The terminal's font, subset to the characters the shell can actually
+   display and built from the shell's own charset list (scripts/build-font.py).
+   11 KB rather than the 2 MB family.
+
+   It used to be `local('VT323')`, which was not a webfont at all: the browser
+   resolved it if the machine had it, and drew VT323 for letters while
+   substituting a *different* font for every box-drawing and block character,
+   because VT323 has neither. On a machine without it, the whole terminal fell
+   back to a generic monospace. A canvas cannot do per-glyph substitution at
+   all, so this is a requirement there rather than a nicety.
+
+   0xProto Nerd Font Mono, under the SIL Open Font License. Regenerate with
+   `make font`, or switch family with FONT_FAMILY=<name> make font. */
+/* One place for the terminal's type size. The canvas renderer reads this rather
+   than carrying its own copy: the grid's cell metrics come from the font, so if
+   the two disagreed the mirror's text would not line up with the pixels drawn
+   over it. */
+:root {
+  --terminal-font-size: 18px;
+  --terminal-line-height: 1.6;
+}
+
+@font-face {
+  font-family: 'TecnoterMono';
+  src: url('../fonts/terminal.woff2') format('woff2');
+  font-display: swap;
+}
+
+/* The display face, for the few headings that want a pixel font. It used to be
+   linked from Google Fonts in all seven templates, which meant a third-party
+   render-blocking request on every page for a font the search page is the only
+   thing that actually uses — and a page that could not finish rendering with
+   the network off, because its type lived on somebody else's host.
+
+   Declaring it here rather than linking it per page costs nothing where it is
+   unused: a browser only fetches a font that something actually renders with.
+
+   VT323 by Font designers at "Vt323", SIL Open Font License 1.1, subset by
+   scripts/build-display-font.py (`make font-display`). */
+@font-face {
+  font-family: 'VT323';
+  src: url('../fonts/VT323-subset.woff2') format('woff2');
+  font-display: swap;
+}
+
+body {
+  background: #0a0c0a;
+  color: #eee;
+  font-family: system-ui, -apple-system, sans-serif;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  height: 100vh;
+  width: 100vw;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+  box-sizing: border-box;
+}
+
+/* THE MONITOR BEZEL */
+body::after {
+  content: " ";
+  display: block;
+  position: fixed;
+  top: 0; left: 0; bottom: 0; right: 0;
+  z-index: 1000;
+  pointer-events: none;
+  border: 55px solid #080808;
+  border-right-width: 130px; 
+  box-shadow: inset 0 0 20px rgba(0,0,0,0.8);
+}
+
+body.mode-terminal {
+  background: #050605 !important;
+  color: #ffb000;
+  text-shadow: 0 0 10px rgba(255, 176, 0, 0.5);
+  animation: flicker 0.15s infinite;
+}
+
+body.mode-green.mode-terminal {
+  background: #050605 !important;
+  color: #00ff66;
+  text-shadow: 0 0 10px rgba(0, 255, 102, 0.5);
+}
+
+body.mode-bw.mode-terminal {
+  background: #000 !important;
+  color: #fff;
+  text-shadow: none;
+}
+
+/* SCREEN AREA */
+#terminal, #low-tech-hub {
+  position: fixed;
+  top: 100px;
+  left: 90px;
+  right: 170px;
+  bottom: 100px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  z-index: 10;
+  box-sizing: border-box;
+}
+
+#terminal {
+  display: none;
+  font-family: 'TecnoterMono', ui-monospace, monospace;
+  font-size: var(--terminal-font-size);
+  line-height: var(--terminal-line-height);
+  text-shadow: 0 0 5px rgba(255, 176, 0, 0.4);
+}
+
+/* OSS Version Indicator */
+#terminal::before {
+  content: "RUST-OS v2.53 REL-ACTIVE [CRT_OK]";
+  position: fixed;
+  top: 75px;
+  right: 170px;
+  font-size: 10px;
+  color: #ffb000;
+  opacity: 0.4;
+  letter-spacing: 1px;
+  pointer-events: none;
+}
+
+#low-tech-hub {
+  display: block;
+  z-index: 10;
+  background-color: #1a1b1a !important;
+  color: #eee !important;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji" !important;
+  line-height: 1.6;
+}
+
+#low-tech-hub * {
+  font-family: inherit;
+}
+
+#low-tech-hub h1, #low-tech-hub h2, #low-tech-hub h3 {
+  font-family: system-ui, sans-serif;
+  color: #fff;
+}
+
+body.mode-terminal #terminal { display: block; }
+body.mode-terminal #low-tech-hub { display: none; }
+
+/* INPUT & OUTPUT */
+/* The output fills the width the terminal has. It used to be pinned to 80ch,
+   a constant that disagreed with the shell: the shell was told the real column
+   count, drew its boxes to it, and the browser then wrapped them at 80 anyway.
+   The container is already inset by the bezel, so filling it is the terminal's
+   width by definition. `min()` keeps a very wide window from running a paragraph
+   to 200 characters, which is unreadable even though it fits. */
+#output, #input-line {
+  max-width: min(100%, 132ch);
+  margin: 0;
+  padding: 0 10px;
+}
+
+/* Shell output is written with textContent, so newlines survive into the DOM
+   and have to be honoured here. pre-wrap rather than pre: a line the shell drew
+   at exactly the column count still wraps rather than overflowing if the window
+   narrows between measuring and painting. This also preserves the padding the
+   bulletin board's frames are built from. */
+#output > div { white-space: pre-wrap; }
+
+#input-line { 
+  display: flex; 
+  align-items: center; 
+  white-space: nowrap;
+}
+
+#prompt { 
+  color: #ffb000;
+  margin-right: 8px;
+  white-space: nowrap;
+}
+
+body.mode-green #prompt { color: #00ff66; }
+body.mode-bw #prompt { color: #fff; }
+
+input {
+  background: transparent;
+  border: none;
+  color: #ffb000;
+  font-family: 'TecnoterMono', ui-monospace, monospace;
+  font-size: 1em;
+  outline: none;
+  flex: 0 0 auto; /* Stop it from filling the line */
+  width: 0; /* JS will set this in ch */
+  caret-color: transparent;
+}
+
+body.mode-green input { color: #00ff66; }
+body.mode-bw input { color: #fff; }
+
+#cursor {
+  width: 1ch;
+  height: 1.2em;
+  background: #ffb000;
+  display: inline-block;
+  visibility: hidden;
+  margin-left: 0;
+}
+
+input:focus ~ #cursor {
+  visibility: visible;
+  animation: cursor-blink 1s step-end infinite;
+}
+
+/*
+  The inline suggestion: the rest of a completion the kernel has decided on,
+  drawn faintly after the input.
+
+  It is a flex sibling placed after the input box, not anchored to the caret,
+  and the input is sized in `ch` from the value's length — so it lines up only
+  because the caret is normally at the end. Anything that moves the caret
+  desynchronises it, which is why `ArrowLeft` is intercepted in the display
+  rather than left to the browser.
+
+  It also has to restyle with the rest of the terminal. The mode rules below
+  colour the input and the prompt; without matching rules for this, a green or
+  black-and-white terminal showed an amber ghost, which is the one colour on
+  screen that belonged to neither theme.
+*/
+#suggestion {
+  color: #ffb000;
+  opacity: 0.3;
+  pointer-events: none;
+  /* The cursor is one character wide and already holds the next column, so the
+     ghost starts on the cursor's left edge rather than after it. Without this
+     the ghost began a whole character to the right of where typing continues. */
+  margin-left: -1ch;
+}
+
+body.mode-green #suggestion { color: #00ff66; }
+body.mode-bw #suggestion { color: #fff; opacity: 0.45; }
+
+@media (forced-colors: active) {
+  /* Opacity is not how a forced-colours user is told anything, and a 30%
+     ghost is very close to invisible on some backgrounds. */
+  #suggestion { opacity: 1; color: GrayText; }
+}
+
+/* HARDWARE CONTROLS */
+.hardware-controls {
+  position: fixed;
+  bottom: 25px;
+  right: 25px;
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 90px;
+}
+
+.control-group {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: linear-gradient(135deg, #151515, #080808);
+  border: 1px solid #000;
+  border-right: 1px solid #222;
+  border-bottom: 1px solid #222;
+  border-radius: 4px;
+  box-shadow: 2px 2px 5px rgba(0,0,0,0.7);
+  cursor: pointer;
+}
+
+.control-group.color-mode-control,
+.control-group#group-channels,
+.control-group#group-mode,
+.control-group#group-debug {
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lamps-cluster {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  background: #050505;
+  border: 1px solid #111;
+  border-radius: 4px;
+  box-shadow: inset 2px 2px 4px rgba(0,0,0,0.9);
+}
+
+.lamp-group { display: flex; justify-content: space-between; width: 100%; align-items: center; }
+.control-label { font-size: 14px; color: #444; font-weight: bold; font-family: monospace; }
+.control-knob { width: 22px; height: 22px; background: #111; border-radius: 50%; border: 2px solid #222; position: relative; }
+.control-knob::after { content: ""; position: absolute; top: 2px; left: 10px; width: 2px; height: 6px; background: #444; }
+.control-knob.active { border-color: #00ff66; transform: rotate(45deg); }
+
+.power-lamp { width: 12px; height: 12px; border-radius: 50%; background: #332200; box-shadow: inset 1px 1px 2px rgba(0,0,0,0.5); }
+body.mode-terminal .power-lamp { background: #ffb000; box-shadow: 0 0 6px #ffb000, inset 1px 1px 2px rgba(0,0,0,0.3); }
+.power-lamp.on { background: #ffb000; box-shadow: 0 0 8px #ffb000, 0 0 12px #ffb000, inset 1px 1px 2px rgba(0,0,0,0.3); }
+
+.uplink-lamp { width: 12px; height: 12px; border-radius: 50%; background: #330000; box-shadow: inset 1px 1px 2px rgba(0,0,0,0.5); }
+.uplink-lamp.online { background: #ffcc00; box-shadow: 0 0 8px #ffcc00, 0 0 12px #ffcc00, inset 1px 1px 2px rgba(0,0,0,0.3); }
+
+/* RETRO TOGGLE SWITCH - TV Style */
+.control-switch {
+  width: 38px;
+  height: 20px;
+  background: #111;
+  border: 2px solid #444;
+  border-radius: 3px;
+  position: relative;
+  overflow: visible;
+  cursor: pointer;
+  box-shadow: inset 1px 1px 2px rgba(0,0,0,0.8), 2px 2px 4px rgba(0,0,0,0.5);
+  transition: all 0.15s ease;
+}
+
+.control-switch .switch-track {
+  pointer-events: none;
+}
+
+.control-switch .switch-handle {
+  pointer-events: none;
+}
+
+.switch-track {
+  width: 100%;
+  height: 100%;
+  background: #080808;
+  border-radius: 2px;
+  position: relative;
+  border: 1px solid #222;
+}
+
+.switch-handle {
+  width: 16px;
+  height: 16px;
+  background: linear-gradient(135deg, #555, #333);
+  border-radius: 2px;
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  box-shadow: 2px 2px 4px rgba(0,0,0,0.6), inset 1px 1px 2px rgba(255,255,255,0.2);
+  transition: all 0.15s ease;
+}
+
+.control-switch.active {
+  border-color: #ffb000;
+  box-shadow: inset 1px 1px 2px rgba(0,0,0,0.8), 0 0 12px rgba(255, 176, 0, 0.4);
+}
+
+.control-switch.active .switch-handle {
+  background: linear-gradient(135deg, #ffd700, #ffb000);
+  left: 20px;
+  box-shadow: 2px 2px 4px rgba(0,0,0,0.6), 0 0 8px rgba(255, 176, 0, 0.6), inset 1px 1px 2px rgba(255,255,255,0.3);
+}
+
+/* RETRO ROTARY DIAL */
+.control-dial {
+  width: 40px;
+  height: 40px;
+  background: #111;
+  border: 2px solid #444;
+  border-radius: 50%;
+  position: relative;
+  cursor: pointer;
+  box-shadow: inset 2px 2px 4px rgba(0,0,0,0.8), 2px 2px 5px rgba(0,0,0,0.5);
+  transition: all 0.15s ease;
+}
+
+.dial-indicator {
+  width: 12px;
+  height: 12px;
+  background: #333;
+  border-radius: 50%;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: inset 1px 1px 2px rgba(0,0,0,0.5), 1px 1px 2px rgba(0,0,0,0.3);
+  transition: all 0.15s ease;
+}
+
+.control-dial.active {
+  border-color: #ffb000;
+  box-shadow: inset 2px 2px 4px rgba(0,0,0,0.8), 0 0 10px rgba(255, 176, 0, 0.4);
+}
+
+.control-dial.active .dial-indicator {
+  background: #ffb000;
+  box-shadow: 0 0 8px #ffb000, inset 1px 1px 2px rgba(0,0,0,0.3);
+}
+
+/* Add numbers around the dial for authenticity */
+.control-dial::before {
+  content: "1";
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 8px;
+  color: #666;
+  font-family: monospace;
+  pointer-events: none;
+}
+
+.control-dial::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  width: 32px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #333, transparent);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+/* COLOR MODE SELECTOR */
+.color-mode-selector {
+  display: flex;
+  gap: 4px;
+}
+
+.color-mode-btn {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  cursor: pointer;
+  border: 1px solid #333;
+  transition: all 0.2s ease;
+  position: relative;
+}
+
+.color-mode-btn.amber {
+  background: #ffb000;
+  border-color: #ffb000;
+}
+
+.color-mode-btn.green {
+  background: #00ff66;
+  border-color: #00ff66;
+}
+
+.color-mode-btn.bw {
+  background: #888;
+  border-color: #888;
+}
+
+.color-mode-btn.active {
+  border-color: #fff;
+  box-shadow: 0 0 8px rgba(255,255,255,0.8);
+  transform: scale(1.1);
+}
+
+.color-mode-btn:hover {
+  transform: scale(1.15);
+}
+
+/* CLICKABLE GROUP */
+.clickable-group {
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.clickable-group:hover {
+  filter: brightness(1.15);
+}
+
+.clickable-group:active {
+  filter: brightness(0.85);
+}
+
+/* Prevent clickable-group effects from interfering with control elements */
+.clickable-group .control-switch,
+.clickable-group .control-dial,
+.clickable-group .color-mode-btn {
+  transition: none;
+}
+
+.clickable-group:hover .control-switch,
+.clickable-group:hover .control-dial,
+.clickable-group:hover .color-mode-btn {
+  filter: none;
+}
+
+.clickable-group:active .control-switch,
+.clickable-group:active .control-dial,
+.clickable-group:active .color-mode-btn {
+  filter: none;
+}
+
+/* RETRO BUTTON */
+.btn-retro {
+  display: inline-block;
+  padding: 10px 20px;
+  background: #1a1c1a;
+  color: #ffb000;
+  border: 2px solid #ffb000;
+  border-radius: 4px;
+  text-transform: uppercase;
+  font-size: 0.85rem;
+  font-weight: bold;
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-decoration: none;
+  position: relative;
+}
+
+.btn-retro:hover {
+  background: #ffb000;
+  color: #000;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(255, 176, 0, 0.3);
+}
+
+.btn-retro:active {
+  transform: translateY(1px);
+  box-shadow: 0 2px 6px rgba(255, 176, 0, 0.2);
+}
+
+/* CRT EFFECTS */
+.crt-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  pointer-events: none;
+  border-radius: 80px; 
+  box-shadow: inset 0 0 0 60px #080808; 
+  background: radial-gradient(ellipse at center, transparent 0%, rgba(0,0,0,0.1) 70%, rgba(0,0,0,0.3) 100%);
+}
+
+.crt-roll {
+  position: fixed;
+  inset: 0;
+  z-index: 600;
+  pointer-events: none;
+  background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.03));
+  background-size: 100% 4px, 4px 100%;
+}
+
+.crt-roll::after {
+  content: " ";
+  position: absolute;
+  top: 0; left: 0; width: 100%; height: 100px;
+  background: linear-gradient(to bottom, transparent 0%, rgba(255, 176, 0, 0.05) 50%, transparent 100%);
+  animation: scanline-roll 10s linear infinite;
+}
+
+/* UI ANIMS */
+@keyframes scanline-roll { 0% { transform: translateY(-100px); } 100% { transform: translateY(100vh); } }
+@keyframes flicker { 0%, 100% { opacity: 0.99; } 10% { opacity: 0.98; } }
+@keyframes cursor-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+@keyframes pulse-glow { 0%, 100% { opacity: 0.7; } 50% { opacity: 1; } }
+
+/* HUB CONTENT */
+.hub-wisdom { margin-bottom: 20px; color: #ffb000; opacity: 0.8; font-style: italic; font-family: 'TecnoterMono', ui-monospace, monospace !important; }
+
+.hub-header { 
+  display: flex; 
+  align-items: center; 
+  gap: 20px; 
+  border-bottom: 1px solid #333; 
+  margin-bottom: 30px; 
+  padding-bottom: 20px; 
+}
+
+.hub-header img {
+  height: 35px; /* Small logo as requested */
+  filter: grayscale(1) invert(1);
+}
+
+.hub-header h1 { 
+  margin: 0; 
+  font-size: 1.3rem; 
+  letter-spacing: 2px;
+}
+
+.hub-main {
+  display: grid;
+  /* The nav column is sized to its content. A fractional first column gave
+     the buttons ~38% of the width and left a dead gutter down the middle of
+     the page, because nothing in the nav is actually that wide. The second
+     column is capped for reading comfort and the pair is centred, so a wide
+     window does not just move the empty space to the right. */
+  grid-template-columns: max-content minmax(0, 76ch);
+  justify-content: center;
+  gap: 40px;
+}
+
+.hub-left { display: flex; flex-direction: column; }
+/* One width for every nav item. Content-sized buttons made the column ragged
+   and read as a mixture rather than a single menu. */
+.hub-nav { display: flex; flex-direction: column; gap: 14px; --btn-w: 176px; }
+.nav-group { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.nav-group h3 { margin: 4px 0 2px; }
+
+/* Article links had no styling at all, so every reference in every post
+   rendered in the browser default blue on a near-black background. */
+.hub-article-content a,
+.hub-article-content a:visited {
+  color: #ffb000;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.hub-article-content a:hover { color: #fff; }
+
+/* Nav items fit their label rather than stretching to the column width. A
+   full-width box with the text pinned left reads as an empty form field. */
+.hub-link, .retro-btn {
+  display: block;
+  width: var(--btn-w, auto);
+  box-sizing: border-box;
+  text-align: center;
+  padding: 5px 10px;
+  background: #1a1c1a;
+  color: #ffb000;
+  border: 1px solid #ffb000;
+  border-radius: 3px;
+  text-transform: uppercase;
+  font-size: 0.75rem;
+  font-weight: bold;
+  letter-spacing: 1px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+  text-decoration: none;
+}
+
+.hub-link:hover, .retro-btn:hover {
+  background: #ffb000;
+  color: #000;
+}
+
+.hub-link:active, .retro-btn:active { background: #cc8800; color: #000; }
+
+/* The bookmark item is a script link, not a destination, so it should not
+   look identical to the ones that navigate somewhere. */
+.hub-link-script { border-style: dashed; color: #b58900; }
+.hub-link-script:hover { background: #b58900; color: #000; }
+
+/* Sub-pages sit one level below the directory item they belong to, so they
+   are indented rather than given another full-size box. */
+.hub-link-sub { width: calc(var(--btn-w, 176px) - 16px); margin-left: 16px; }
+
+/* Collapsible group. Native <details>, so it is keyboard accessible and
+   needs no JavaScript. The summary is styled as a button of the same size
+   as the rest of the nav, so the sub-pages collapse beneath a control you
+   can see rather than under a loose heading. */
+.nav-details { margin: 0; }
+.nav-details > summary {
+  display: block;
+  width: var(--btn-w, 176px);
+  box-sizing: border-box;
+  text-align: center;
+  padding: 5px 10px;
+  background: #1a1c1a;
+  color: #ffb000;
+  border: 1px solid #ffb000;
+  border-radius: 3px;
+  text-transform: uppercase;
+  font-size: 0.75rem;
+  font-weight: bold;
+  letter-spacing: 1px;
+  font-family: system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  list-style: none;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.nav-details > summary:hover { background: #ffb000; color: #000; }
+.nav-details > summary::-webkit-details-marker { display: none; }
+.nav-details > summary::after {
+  content: "\25B8";            /* small right-pointing triangle, after the label */
+  color: #ffb000;
+  font-size: 0.8em;
+  margin-left: 6px;
+  display: inline-block;
+  transition: transform 0.15s ease;
+}
+.nav-details[open] > summary::after { transform: rotate(90deg); }
+.nav-details[open] > summary::after,
+.nav-details > summary:hover::after { color: #000; }
+
+.hub-link.is-current {
+  background: #ffb000;
+  color: #000;
+  border-color: #ffb000;
+}
+
+/* Off-site links leave the site, so they are marked as such. Without this
+   they are indistinguishable from internal navigation until you click one. */
+.hub-link-external::after { content: " \2197"; color: #b58900; }
+.hub-link-external:hover::after { color: #000; }
+
+/* External links should also look retro */
+.hub-link-external {
+  display: block;
+  width: var(--btn-w, auto);
+  box-sizing: border-box;
+  text-align: center;
+  padding: 5px 10px;
+  background: #1a1c1a;
+  color: #ffb000;
+  border: 1px solid #ffb000;
+  border-radius: 3px;
+  text-transform: uppercase;
+  font-size: 0.75rem;
+  font-weight: bold;
+  letter-spacing: 1px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+  text-decoration: none;
+}
+
+/* Hub footer nav - recent logs list at the end of every article */
+.hub-footer-nav {
+  display: flex; flex-direction: column; gap: 20px;
+  margin-top: 30px; border-top: 1px solid #333; padding-top: 20px;
+}
+
+.hub-link-external:hover {
+  background: #ffb000;
+  color: #000;
+}
+
+.hub-post-link {
+  color: #aaa;
+  text-decoration: none;
+  transition: color 0.2s;
+}
+
+.hub-post-link:hover {
+  color: #fff;
+  text-decoration: underline;
+}
+.hub-post-item { border-left: 2px solid #333; padding-left: 12px; margin-bottom: 10px; }
+.hub-post-list .hub-post-more {
+  color: #aaa; margin-top: 8px; display: inline-block; font-size: 0.8rem;
+  text-transform: uppercase; letter-spacing: 1px;
+}
+#hub-posts-fallback, .hub-post-list { display: flex; flex-direction: column; }
+.mode-revert, .retro-btn {
+  background: #1a1c1a;
+  color: #ffb000;
+  border: 2px solid #ffb000;
+  padding: 10px 24px;
+  border-radius: 4px;
+  cursor: pointer;
+  text-transform: uppercase;
+  font-size: 0.85rem;
+  letter-spacing: 1px;
+  transition: all 0.2s ease;
+  position: relative;
+  display: inline-block;
+}
+
+.mode-revert:hover, .retro-btn:hover {
+  background: #ffb000;
+  color: #000;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(255, 176, 0, 0.3);
+}
+
+.mode-revert:active, .retro-btn:active {
+  transform: translateY(1px);
+  box-shadow: 0 2px 6px rgba(255, 176, 0, 0.2);
+}
+
+/* MISC */
+.ps1-user { color: #ffaa00; font-weight: bold; }
+.ps1-path { color: #ffcc44; }
+.bezel-logo { position: fixed; bottom: 5px; right: 145px; height: 50px; z-index: 2000; filter: sepia(1) saturate(5) brightness(0.8); }
+.bezel-logo img { height: 100%; width: auto; }
+
+/* Lines the kernel marks for special handling. Shell output is written with
+   textContent, so these preserve the layout the kernel intended rather than
+   relying on a <pre> in the data. */
+.ansi-art { white-space: pre; overflow-x: auto; }
+.cowsay { white-space: pre; color: #5ff; }
+
+/* `bat` output. The kernel emits one line type per block and no markup, so
+   the styling lives here rather than in the data. */
+.md-heading { color: #ffb000; font-weight: bold; }
+.md-rule    { color: #ffb000; }
+.md-list    { color: #9fd; }
+.md-code    { color: #0f0; }
+.md-quote   { color: #999; font-style: italic; }
+body.mode-green .md-heading, body.mode-green .md-rule { color: #00ff66; }
+
+/* ---------------------------------------------------------------- selection
+   The default selection colour is near-invisible against a near-black screen,
+   so selecting output text gave no feedback at all. */
+::selection { background: #ffb00066; color: #fff; }
+body.mode-green ::selection { background: #00ff6666; color: #fff; }
+
+/* ------------------------------------------------------------ reduced motion
+   The site runs a page-wide flicker, a scanline roll and a blinking cursor,
+   all infinite and all unconditional. A visitor who has asked their system to
+   reduce motion has been getting all three. */
+@media (prefers-reduced-motion: reduce) {
+  body.mode-terminal,
+  .crt-roll::after,
+  input:focus ~ #cursor {
+    animation: none !important;
+  }
+  .strong-flicker { display: none !important; }
+  /* The knob labels pulse while the terminal is on. */
+  .control-label { animation: none !important; }
+  * { transition-duration: 0.01ms !important; }
+}
+
+/* Keyboard focus had no style at all, so tabbing through the page showed
+   nothing. Show it, in the text colour, on controls only, so a mouse click
+   does not draw an outline. The terminal's own input is left out: it takes
+   focus when the page loads, so an outline there is a permanent box around the
+   prompt. Its caret already shows where focus is. */
+a:focus-visible, button:focus-visible,
+.hub-link:focus-visible, .retro-btn:focus-visible, .cmd-btn:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+/* A canvas cannot be recoloured by forced-colors, so the display keeps real
+   text in the document for exactly this case. The text layer must stay
+   legible when the system overrides colours. */
+@media (forced-colors: active) {
+  #output, #input-line { forced-color-adjust: none; color: CanvasText; background: Canvas; }
+}

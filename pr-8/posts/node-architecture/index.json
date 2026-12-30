@@ -1,0 +1,7 @@
+{
+  "title": "Node 1 Architecture Overview",
+  "slug": "node-architecture",
+  "date": "2026-01-03",
+  "content": "From the TT-BBS lore files: a spec sheet for a machine that exists only on the board.\n\nSystem Specifications\nNode 1 is the first machine on the network and the one everything else talks through. It is deliberately small: a single-purpose host that does nothing but carry sessions, so that the services behind it can be restarted, replaced, or lost without taking the network with them.\n\nComponents:\n- Relay array: 1024 vacuum-sealed electromagnetic switches, driven in parallel and monitored per switch.\n- Storage: mirrored holographic tape, 50 PB raw, rebuilt nightly from upstream.\n- Cooling: liquid nitrogen sub-mersion, active and monitored. Loss of coolant is a page, not an alert.\n- Power: dual feed with automatic transfer. The last unplanned outage on this node was a scheduled one.\nNode 1 terminates connections and forwards them. It holds no state that cannot be reconstructed, and it is expected to be boring \u2014 which is the highest compliment available for a machine with this job.",
+  "tags": []
+}
