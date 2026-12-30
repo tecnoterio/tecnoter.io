@@ -503,6 +503,31 @@ test('display', { concurrency: false }, async (t) => {
       }
     });
 
+    await t.test('clicking a HUB post link opens the post', async () => {
+      // The click handler looked for posts among the pages, found none, and
+      // replaced the list with an error. The browser should follow the link.
+      const prevented = await onPage('/posts/', async () => {
+        await import('/js/fbui.js');
+        let result;
+        window.addEventListener('click', (e) => {
+          result = e.defaultPrevented;
+          e.preventDefault(); // stay on the page so the answer can be read
+        });
+        document.querySelector('.hub-right .hub-post-link').click();
+        return result;
+      });
+      assert.equal(prevented, false);
+    });
+
+    await t.test('a folder page lists what is in it', async () => {
+      for (const path of ['/pages/', '/tags/', '/tags/linux/']) {
+        const links = await onPage(path, async () =>
+          [...document.querySelectorAll('.hub-right .hub-post-list:not(#hub-posts-fallback) a')]
+            .map((a) => a.getAttribute('href')));
+        assert.ok(links.length > 0, `nothing listed on ${path}`);
+      }
+    });
+
     await t.test('a command the visitor runs is saved for their next visit', async () => {
       // The kernel decides what history is and asks the browser to keep it.
       const result = await onPage('/', async () => {

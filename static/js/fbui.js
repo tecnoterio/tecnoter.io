@@ -103,27 +103,6 @@ function initHubLinks() {
                 }
                 // If unknown cmd, allow default navigation
             }
-            
-            // Handle hub post links (static posts)
-            const postLink = e.target.closest('.hub-post-link');
-            // A post link that was clicked has already been handled by its own
-            // onclick, which calls preventDefault. Do not fetch it twice.
-            if (postLink && postLink.href && !e.defaultPrevented) {
-                const url = postLink.href;
-                const slug = url.split('/').filter(Boolean).pop();
-                const page = state.pages.find(p => p.slug === slug);
-                if (page) {
-                    e.preventDefault();
-                    fetch(url + "index.json")
-                        .then(r => r.json())
-                        .then(data => renderHubContent(postLink.textContent.trim(), data.content))
-                        .catch(() => renderHubContent("Error", "Could not load post content via uplink."));
-                } else {
-                    // If page not found in state, show error but allow fallback
-                    e.preventDefault();
-                    renderHubContent("Error", "Post content not available. Please check your uplink connection.");
-                }
-            }
         });
     }
 }

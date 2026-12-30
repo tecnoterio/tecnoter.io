@@ -60,6 +60,27 @@
                 </div>
               {% endfor %}
            </div>
+        {% elif term or (section and current_path != "/") %}
+           {# A folder lists what is in it: a tag's posts, or a section's pages. #}
+           {% if term %}{% set heading = term.name %}{% set entries = term.pages %}{% else %}{% set heading = section.title | default(value="pages") %}{% set entries = section.pages %}{% endif %}
+           <h3>{{ heading | upper }}</h3>
+           <div class="hub-post-list">
+              {% for entry in entries %}
+                <div class="hub-post-item">
+                  {% if entry.date %}<span class="hub-post-date">[{{ entry.date | date(format="%Y-%m-%d") }}]</span>{% endif %}
+                  <a href="{{ base }}{{ entry.path }}" class="hub-post-link">{{ entry.title }}</a>
+                </div>
+              {% endfor %}
+           </div>
+        {% elif terms %}
+           <h3>{{ taxonomy.name | upper }}</h3>
+           <div class="hub-post-list">
+              {% for entry in terms %}
+                <div class="hub-post-item">
+                  <a href="{{ base }}/{{ taxonomy.name }}/{{ entry.slug }}/" class="hub-post-link">{{ entry.name }}</a>
+                </div>
+              {% endfor %}
+           </div>
         {% else %}
            {% set sc = load_data(path="data/site_content.toml") %}{% set bio = sc.bio %}
            <h3>{{ bio.title | upper }}</h3>
