@@ -31,10 +31,10 @@ pub fn handle(state: &SystemState) -> String {
     }
 
     out.push(String::new());
-    out.push(format!("{:<22} {}", "host", &state.system_info.node_name));
-    out.push(format!("{:<22} {}", "version", &state.version));
-    out.push(format!("{:<22} {}", "user", &state.current_user));
-    out.push(format!("{:<22} {}", "cwd", &state.cwd));
+    out.push(format!("{:<22} {}", "host", state.system_info.node_name));
+    out.push(format!("{:<22} {}", "version", state.version));
+    out.push(format!("{:<22} {}", "user", state.current_user));
+    out.push(format!("{:<22} {}", "cwd", state.cwd));
     out.push(format!(
         "{:<22} {}",
         "content loaded",

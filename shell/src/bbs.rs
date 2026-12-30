@@ -149,9 +149,9 @@ pub fn render_post_list(state: &SystemState) -> Vec<WasmLine> {
     out.push(wrap(get_border("top", width), "bbs-border"));
 
     let title = if state.cwd.starts_with("/categories/") {
-        format!(" CHANNEL: CATEGORY - {} ", &state.cwd[12..].to_uppercase())
+        format!(" CHANNEL: CATEGORY - {} ", state.cwd[12..].to_uppercase())
     } else if state.cwd.starts_with("/tags/") {
-        format!(" CHANNEL: TAG - {} ", &state.cwd[6..].to_uppercase())
+        format!(" CHANNEL: TAG - {} ", state.cwd[6..].to_uppercase())
     } else {
         " CHANNEL 1: ALL POSTS ".to_string()
     };
