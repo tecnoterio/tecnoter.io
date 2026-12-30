@@ -105,8 +105,6 @@ Order chosen by the owner: finish the refactor, then fix what visitors see, then
 
 ### Phase C: ship
 
-- [ ] Check a real PR preview: no console errors, every asset under `/tecnoter.io/pr-N/`.
-- [ ] `static/CNAME` (owner's go-ahead).
 - [ ] Merge to `main`. **Done when:** production deploys green and the domain survives it.
 
 ### Phase D: faster, stricter tests
@@ -130,7 +128,7 @@ Order chosen by the owner: finish the refactor, then fix what visitors see, then
 3. Nothing from outside goes into `innerHTML`.
 4. One command, one file, one registry entry.
 5. Budget: gzipped WASM under 150 KB; hand-written JS shrinking to a loader.
-6. Every URL works on the custom domain, on `tecnoterio.github.io/tecnoter.io/` and in PR previews. A grep for `href="/` is not enough: check template variables too.
+6. Every URL works on the custom domain, on `tecnoterio.github.io/tecnoter.io/`. A grep for `href="/` is not enough: check template variables too.
 7. AGENTS.md and this plan change in the same commit that changes the architecture.
 
 ## Open decisions

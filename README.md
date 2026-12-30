@@ -42,13 +42,8 @@ make dev
 
 ## Deployment
 
-The site is published to a `gh-pages` branch: pushes to `main` go to the site
-root, and each pull request gets a `/pr-<n>/` subfolder that is removed when the
-PR closes.
-
-> **Before the first deploy:** set **Settings → Pages → Source** to *Deploy from
-> a branch* (`gh-pages`, `/ (root)`). With it on "GitHub Actions" the workflow
-> reports success and the site never updates.
+Pushes to `main` are published by GitHub Actions; pull requests are built and
+tested only. **Settings → Pages → Source** must be *GitHub Actions*.
 
 See **[docs/deployment.md](./docs/deployment.md)**.
 

@@ -9,8 +9,6 @@
 # The browser halves skip when no browser is found, which is right for
 # `make test` and wrong here: CI always has one, so a skip would be a pass CI
 # does not give. Missing tools fail instead.
-#
-#   PR=42   build with the preview base path, as a pull request run does
 set -euo pipefail
 
 repo=$(git rev-parse --show-toplevel)
@@ -47,14 +45,12 @@ echo "== job: test"
 make test
 
 echo "== job: build"
-base=""
-[ -n "${PR:-}" ] && base="/$(basename "$repo")/pr-$PR"
 # A fresh build, not the one the test job left: the steps below are the
 # workflow's, not `make build`, so a drift between the two shows up here.
 rm -rf public static/js/wasm
 make build-wasm
 python3 scripts/zola/build-index-json.py .
-TECNOTER_BASE="$base" zola build
+zola build
 python3 scripts/zola/check-parity.py .
 make size-budget
 

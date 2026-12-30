@@ -33,11 +33,8 @@
 
 ## Next
 
-- [ ] **Verify the deploy job.** The CI *build* is green on GitHub, but no
-      deploy has run: `deploy-production` is gated on a push to `main`, and the
-      `gh-pages` branch model has never been exercised. First attempt happens
-      when this branch merges. See [deployment](docs/deployment.md) for the
-      settings check.
+- [ ] **Verify the deploy job** after the next push to `main`. See
+      [deployment](docs/deployment.md).
 - [ ] **Browser parity check.** The Zola site has never been compared against
       Hugo in a real browser. The generated HTML is verified; the rendering is
       not.
@@ -51,12 +48,5 @@
 
 ## Note on deployment
 
-Publishing changed from `actions/deploy-pages` to a `gh-pages` branch, because
-per-PR subfolders need a branch and Pages serves one location. **Repository
-settings must have Pages source set to "Deploy from a branch" (gh-pages /
-root).** With it on "GitHub Actions" the deploy will appear to succeed and
-nothing will update.
-
-A preview for pull request 42 lands at:
-
-    https://tecnoterio.github.io/tecnoter.io/pr-42/
+The site is published with `actions/deploy-pages`, so Pages source must be
+"GitHub Actions". There are no pull request previews.
