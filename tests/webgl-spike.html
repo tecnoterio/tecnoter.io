@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<!--
+  The WebGL spike's test page.
+
+  Not wired into the site. It answers the question the spike exists to ask:
+  can the terminal be drawn as pixels while its text stays selectable, findable
+  and readable by a screen reader?
+
+  Serve it from the built site so the module paths resolve:
+    make build && cp tests/webgl-spike.html public/
+    python3 -m http.server -d public 8816
+  then open /webgl-spike.html
+
+  In headless chromium WebGL needs a software rasteriser:
+    chromium --headless --use-gl=swiftshader --enable-unsafe-swiftshader ...
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WebGL terminal spike</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0a0a0a; color: #ffb000;
+               font-family: system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  header { padding: 10px 14px; font-size: 13px; border-bottom: 1px solid #333; }
+  header strong { color: #0f0; }
+  #results { padding: 10px 14px; font: 12px ui-monospace, monospace;
+             white-space: pre-wrap; border-top: 1px solid #333; max-height: 34%;
+             overflow: auto; }
+  .pass { color: #0f0; } .fail { color: #f55; } .note { color: #888; }
+  /* The grid container. Its size is the only thing that has to change to test a
+     different viewport, which is the point of the adaptive sizing. */
+  /* The container is where the font is set: the renderer reads its computed
+     font, and the text layer below inherits it. */
+  #grid {
+    position: relative; flex: 1; min-height: 300px; overflow: hidden;
+    font-family: 'TecnoterMono', ui-monospace, monospace;
+    font-size: var(--terminal-font-size, 18px);
+    line-height: var(--terminal-line-height, 1.6);
+  }
+  #grid canvas { position: absolute; inset: 0; }
+  /* The mirror: real text, transparent, on top of the canvas. This is what
+     makes the display selectable, findable and readable aloud. */
+  #mirror {
+    position: absolute; inset: 0; margin: 0; padding: 0;
+    color: transparent; background: transparent; caret-color: transparent;
+    white-space: pre; overflow: hidden; user-select: text; -webkit-user-select: text;
+  }
+  #mirror::selection { background: #ffb00066; color: transparent; }
+  .controls { padding: 8px 14px; display: flex; gap: 8px; flex-wrap: wrap; }
+  button { background: #222; color: #ffb000; border: 1px solid #444; padding: 4px 10px;
+           font: 12px ui-monospace, monospace; cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <strong>WebGL terminal spike</strong> — the canvas draws the pixels; a
+  transparent text layer carries everything a bitmap cannot do.
+</header>
+
+<div class="controls">
+  <button data-cmd="ls /">ls /</button>
+  <button data-cmd="bat node-architecture">bat</button>
+  <button data-cmd="cowsay hello">cowsay</button>
+  <button id="narrow">narrow</button>
+  <button id="widen">widen</button>
+</div>
+
+<div id="grid"></div>
+<div id="results">running...</div>
+
+<script type="module">
+import init, * as kernel from '/js/wasm/tecnoter_shell.js';
+import { CanvasRenderer } from '/js/canvas-renderer.js';
+
+const { screen_new, screen_size } = kernel;
+
+const results = [];
+const say = (name, ok, detail = '') =>
+  results.push(`<span class="${ok ? 'pass' : 'fail'}">${ok ? 'PASS' : 'FAIL'} ${name}</span>` +
+               (ok ? '' : `\n  ${detail}`));
+const note = (text) => results.push(`<span class="note">${text}</span>`);
+const report = () => { document.getElementById('results').innerHTML = results.join('\n'); };
+const advance = () => new Promise((r) => requestAnimationFrame(r));
+
+const probe = (font) => {
+  const c = document.createElement('canvas').getContext('2d');
+  c.font = font;
+  return { m: c.measureText('M').width, block: c.measureText('█').width };
+};
+
+await init();
+screen_new(80, 24);
+
+const grid = document.getElementById('grid');
+const renderer = new CanvasRenderer(grid, {
+  kernel,
+  // Reading the canvas back after it has been presented returns nothing unless
+  // the buffer is kept. Only the test needs that, and it is not free.
+  preserveDrawingBuffer: true,
+});
+// The atlas is rasterised from a font, and a font that has not loaded yet
+// measures and draws as the fallback. Wait for it, or the checks below would be
+// measuring the wrong font.
+const fontLoaded = await renderer.whenFontReady();
+renderer.start();
+renderer.fit();
+
+// -------------------------------------------------------------- settling
+// The adaptive check resizes the container and a ResizeObserver settles a frame
+// later, so do that first or the screen shows a mid-test shape.
+const adaptive = (() => {
+  grid.style.width = '420px';
+  const changed = renderer.fit();
+  const [narrowCols] = screen_size();
+  grid.style.width = '';
+  return { changed, narrowCols };
+})();
+await advance();
+renderer.fit();
+
+// -------------------------------------------------------------- content
+renderer.write('the quick brown fox jumps over the lazy dog\n');
+renderer.write('░▒▓█ block drawing, ── box rules, ╔══╗ frames\n');
+renderer.write('columns come from the viewport, not a constant\n');
+renderer.write('right to left: שלום — and CJK: 日本語\n');
+// The contact page's two characters. A canvas has no emoji font to fall back
+// to, so these are drawn as icons instead — the substitution has to be
+// exercised to be worth having.
+renderer.write('emoji from the contact page: 📞 💼\n');
+renderer.draw();
+await advance();
+renderer.draw();
+
+// -------------------------------------------------------------- drawing
+// Read the canvas back rather than trusting that the draw calls happened: a
+// black screen passes every API-level assertion.
+const gl = renderer.gl;
+const w = renderer.canvas.width, h = renderer.canvas.height;
+const px = new Uint8Array(w * h * 4);
+gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+let lit = 0, amber = 0;
+for (let i = 0; i < px.length; i += 4) {
+  if (px[i] || px[i + 1] || px[i + 2]) lit++;
+  if (px[i] > 120 && px[i] > px[i + 2] + 40) amber++; // amber is red-dominant
+}
+say('the canvas has lit pixels', lit > 500, `lit=${lit} of ${w * h} (canvas ${w}x${h})`);
+say('the default amber foreground reached the GPU', amber > 200, `amber=${amber}`);
+
+// -------------------------------------------------------------- the mirror
+// This is the constraint that decides whether the approach is viable at all.
+const mirror = renderer.mirror;
+say('a mirror exists in the page', !!mirror);
+say('the mirror holds the screen text', mirror.textContent.includes('lazy dog'),
+    JSON.stringify(mirror.textContent.slice(0, 90)));
+say('the mirror is announced as a log',
+    mirror.getAttribute('role') === 'log' && !mirror.hasAttribute('aria-hidden'));
+say('the canvas is hidden from assistive tech',
+    renderer.canvas.getAttribute('aria-hidden') === 'true');
+say('the mirror text is selectable', getComputedStyle(mirror).userSelect === 'text',
+    getComputedStyle(mirror).userSelect);
+
+const range = document.createRange();
+range.selectNodeContents(mirror);
+say('a text range can select the output', range.toString().includes('viewport'),
+    JSON.stringify(range.toString().slice(-50)));
+
+// -------------------------------------------------------------- adaptive
+const [cols, rows] = screen_size();
+say('narrowing the container changes the grid', adaptive.changed, JSON.stringify(adaptive));
+say('a narrow window gets fewer columns', adaptive.narrowCols < cols,
+    `narrow=${adaptive.narrowCols} restored=${cols}`);
+say('columns come from the viewport, not a constant',
+    cols !== 80 || grid.clientWidth < 80 * renderer.cellW,
+    `cols=${cols} cellW=${renderer.cellW} width=${grid.clientWidth}`);
+say('the grid is rows tall', rows >= 4, `rows=${rows}`);
+say('the canvas matches the grid', renderer.canvas.width === cols * renderer.cellW,
+    `${renderer.canvas.width} vs ${cols * renderer.cellW}`);
+
+// -------------------------------------------------------------- glyphs
+// Three separate questions. Does the atlas cover what the shell can emit? Is it
+// built from the shell's own list rather than a hand-written one? And when a
+// character genuinely has no glyph, is the failure visible rather than silent?
+const charset = renderer.charset;
+say('the atlas is built from the kernel charset',
+    charset.length > 95 && renderer.atlas.index.size >= charset.length,
+    `kernel=${charset.length} atlas=${renderer.atlas.index.size}`);
+
+// The characters the site content and built-in art actually use.
+const siteGlyphs = [...'—░▒▓█─│═║╔╗╚╝╠╣╟╢•'];
+const missingSite = siteGlyphs.filter((ch) => !renderer.atlas.index.has(ch));
+say('every glyph the site content and art use is in the atlas', missingSite.length === 0,
+    `missing: ${missingSite.join(' ')}`);
+
+// The two emoji on the contact page are not in the atlas and are not meant to
+// be: a canvas cannot reach the browser's emoji font, so the kernel substitutes
+// an icon and the renderer must apply it.
+say('emoji are substituted rather than looked up',
+    renderer.substitutions.size === 2 &&
+    [...renderer.substitutions.values()].every((to) => renderer.atlas.index.has(to)),
+    JSON.stringify([...renderer.substitutions]));
+say('a substituted glyph is drawn, not flagged as missing',
+    renderer.substitutedGlyphs > 0, `substituted=${renderer.substitutedGlyphs}`);
+
+// Asserting the mechanism is not enough: the stand-in could be looked up
+// correctly and still rasterise to nothing. Compare the stand-in's cell in the
+// atlas against the notdef cell — if they are identical, the icon is not there
+// and the browser drew its own .notdef instead.
+{
+  const actx = renderer.atlasCanvas.getContext('2d');
+  const { cols, cellW, cellH, notdef } = renderer.atlas;
+  const inkAt = (index) => {
+    const x = (index % cols) * cellW;
+    const y = Math.floor(index / cols) * cellH;
+    const d = actx.getImageData(x, y, cellW, cellH).data;
+    let ink = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i] > 10) ink++;
+    return ink;
+  };
+  const notdefInk = inkAt(notdef);
+  const standIns = [...renderer.substitutions.values()].map((ch) => ({
+    ch, index: renderer.atlas.index.get(ch), ink: inkAt(renderer.atlas.index.get(ch)),
+  }));
+  const identical = standIns.filter((s2) => s2.ink === notdefInk);
+  say('the stand-in icons are really in the atlas, not the notdef box',
+      standIns.length === 2 && identical.length === 0,
+      `notdef ink=${notdefInk}; ` + standIns.map((s2) => `U+${s2.ch.codePointAt(0).toString(16)} ink=${s2.ink}`).join(' '));
+}
+
+// Hebrew and CJK are on the test page and are in no font the site ships, so
+// this is the case the notdef box exists for.
+say('a character with no glyph is marked, not dropped',
+    renderer.missingGlyphs > 0 && renderer.notdefIsVisible,
+    `missing=${renderer.missingGlyphs} notdef=${renderer.notdefIsVisible}`);
+
+note(`atlas ${renderer.atlas.index.size} glyphs from a kernel charset of ${charset.length}`);
+
+say('the shipped web font loaded', fontLoaded, 'the atlas would be rasterised with the fallback');
+
+// Localise a black canvas: is the atlas itself empty, or is the upload broken?
+{
+  const actx = renderer.atlasCanvas.getContext('2d');
+  const adata = actx.getImageData(0, 0, renderer.atlasCanvas.width, renderer.atlasCanvas.height).data;
+  let atlasInk = 0;
+  for (let i = 3; i < adata.length; i += 4) if (adata[i] > 10) atlasInk++;
+  note(`atlas canvas ${renderer.atlasCanvas.width}x${renderer.atlasCanvas.height}, ${atlasInk} inked pixels`);
+  note(`glyph 0 is ${JSON.stringify(renderer.charset.find((g) => renderer.atlas.index.get(g) === 0))}`);
+  note(`texture bound: ${!!renderer.texture}, notdef index ${renderer.atlas.notdef}`);
+}
+
+const measured = probe(renderer.font);
+note(`container ${grid.clientWidth}x${grid.clientHeight}, cell ${renderer.cellW}x${renderer.cellH}, ` +
+     `grid ${cols}x${rows}, atlas ${renderer.atlas.cols}x${renderer.atlas.rows} ` +
+     `@ ${renderer.atlas.cellW}x${renderer.atlas.cellH}`);
+note(`font "${renderer.font}" — M is ${measured.m.toFixed(2)}px, block is ${measured.block.toFixed(2)}px`);
+
+// -------------------------------------------------------------- controls
+for (const button of document.querySelectorAll('[data-cmd]')) {
+  button.addEventListener('click', () => {
+    renderer.write(`\x1b[2J\x1b[H\n\n  (would run: ${button.dataset.cmd})\n`);
+  });
+}
+document.getElementById('narrow').addEventListener('click', () => {
+  grid.style.width = '420px'; renderer.fit(); renderer.draw();
+});
+document.getElementById('widen').addEventListener('click', () => {
+  grid.style.width = ''; renderer.fit(); renderer.draw();
+});
+
+report();
+window.__spike = { results, renderer, say, note, report };
+</script>
+</body>
+</html>

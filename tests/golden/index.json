@@ -225,10 +225,7 @@
       "slug": "node-architecture",
       "url": "/posts/node-architecture/",
       "date": "2026-01-03",
-      "tags": [
-        "system",
-        "hardware"
-      ],
+      "tags": [],
       "categories": []
     },
     {
@@ -514,7 +511,7 @@
       "title": "About",
       "slug": "bio",
       "url": "/pages/bio/",
-      "date": "0001-01-01",
+      "date": "",
       "tags": [],
       "categories": []
     },
@@ -522,7 +519,7 @@
       "title": "Expertise",
       "slug": "skills",
       "url": "/pages/skills/",
-      "date": "0001-01-01",
+      "date": "",
       "tags": [],
       "categories": []
     },
@@ -530,7 +527,7 @@
       "title": "Contact",
       "slug": "contact",
       "url": "/pages/contact/",
-      "date": "0001-01-01",
+      "date": "",
       "tags": [],
       "categories": []
     },
@@ -538,7 +535,7 @@
       "title": "Vision",
       "slug": "vision",
       "url": "/pages/vision/",
-      "date": "0001-01-01",
+      "date": "",
       "tags": [],
       "categories": []
     },
@@ -546,7 +543,7 @@
       "title": "Services",
       "slug": "services",
       "url": "/pages/services/",
-      "date": "0001-01-01",
+      "date": "",
       "tags": [],
       "categories": []
     },
@@ -554,7 +551,7 @@
       "title": "Development",
       "slug": "development",
       "url": "/pages/development/",
-      "date": "0001-01-01",
+      "date": "",
       "tags": [],
       "categories": []
     },
@@ -562,7 +559,7 @@
       "title": "Systems and Infrastructure",
       "slug": "systems",
       "url": "/pages/systems/",
-      "date": "0001-01-01",
+      "date": "",
       "tags": [],
       "categories": []
     },
@@ -570,7 +567,7 @@
       "title": "Delivery",
       "slug": "delivery",
       "url": "/pages/delivery/",
-      "date": "0001-01-01",
+      "date": "",
       "tags": [],
       "categories": []
     },
@@ -578,7 +575,7 @@
       "title": "Observability and Data",
       "slug": "observability",
       "url": "/pages/observability/",
-      "date": "0001-01-01",
+      "date": "",
       "tags": [],
       "categories": []
     },
@@ -586,7 +583,7 @@
       "title": "Security and Practice",
       "slug": "security",
       "url": "/pages/security/",
-      "date": "0001-01-01",
+      "date": "",
       "tags": [],
       "categories": []
     }
@@ -606,7 +603,7 @@
       "text": "Simplicity is the soul of efficiency."
     },
     {
-      "text": "Code is like humor. When you have to explain it, it's bad."
+      "text": "Code is like humor. When you have to explain it, it's bad. \u2014 Cory House"
     },
     {
       "text": "Fix the cause, not the symptom."
@@ -615,7 +612,7 @@
       "text": "The best error message is the one that never appears."
     },
     {
-      "text": "Small pieces, loosely joined."
+      "text": "Small pieces, loosely joined. \u2014 David Weinberger"
     },
     {
       "text": "Minimalism is not a lack of something. It is simply the perfect amount of something."
@@ -654,7 +651,22 @@
   "systemInfo": {
     "uptime": "42 days, 13:07",
     "loadAverage": "0.42, 0.38, 0.45",
-    "motdSuggestion": "Type 'help' to see available commands. Use Ctrl+D or 'logout' to exit.",
-    "nodeName": "tecnoterio node 1"
-  }
+    "motdSuggestion": "Type 'help' to see every command.",
+    "nodeName": "tecnoterio node 1",
+    "bio": "Tecnoter.io is a systems engineering company, founded in 2024 by engineers with a long career building software and the infrastructure it runs on. Systems work, networking, and infrastructure were the foundation; the recent centre of gravity is large event-driven systems. We pair the discipline of retro computing with the decentralized web."
+  },
+  "art": [
+    {
+      "name": "crt",
+      "url": "/ansi/crt.ans"
+    },
+    {
+      "name": "floppy",
+      "url": "/ansi/floppy.ans"
+    },
+    {
+      "name": "tecnoterio",
+      "url": "/ansi/tecnoterio.ans"
+    }
+  ]
 }

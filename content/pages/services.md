@@ -1,7 +1,6 @@
 +++
 title = "Services"
 slug = "services"
-group = "directory"
 weight = 5
 +++
 

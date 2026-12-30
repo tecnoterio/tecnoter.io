@@ -1,7 +1,6 @@
 +++
 title = "Security and Practice"
 slug = "security"
-group = "directory"
 weight = 15
 +++
 

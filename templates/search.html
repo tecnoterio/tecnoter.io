@@ -1,13 +1,11 @@
 <!DOCTYPE html>
 {% set base = get_env(name="TECNOTER_BASE", default="") %}
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Search | {{ config.title }}</title>
   <link rel="icon" type="image/svg+xml" href="{{ base }}/favicon.svg">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ base }}/css/terminal.css">
 </head>
 <body>
@@ -49,7 +47,11 @@
       const input = document.getElementById('search-input');
       const results = document.getElementById('search-results');
       const form = document.getElementById('search-form');
-      const index = window.searchIndex;
+      // Zola writes the index serialised; elasticlunr has to load it before it
+      // can be searched.
+      const index = window.searchIndex && window.elasticlunr
+        ? elasticlunr.Index.load(window.searchIndex)
+        : null;
 
       // Index refs are absolute because base_url is set; trim to site-relative.
       const strip = /^https?:\/\/[^/]+\//;
@@ -68,8 +70,9 @@
           return;
         }
         const ul = document.createElement('ul');
-        hits.forEach(function (ref) {
-          const url = String(ref).replace(strip, '/');
+        hits.forEach(function (hit) {
+          // The index holds production URLs; a PR preview lives under a prefix.
+          const url = String(hit.ref).replace(strip, '{{ base }}/');
           const li = document.createElement('li');
           const a = document.createElement('a');
           a.href = url;
@@ -83,7 +86,7 @@
       function run(term) {
         if (!index || !term) { render([]); return; }
         try {
-          render(index.search(term)));
+          render(index.search(term, { expand: true }));
         } catch (error) {
           render([]);
         }

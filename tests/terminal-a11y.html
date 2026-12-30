@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<!--
+  Not a page. This block is injected into the built index page to check the
+  terminal's accessibility against a real browser, because most of what matters
+  here is not observable without one: whether a key was claimed, whether a
+  field masks its contents, whether focus is stolen.
+
+  Regenerate public/e2e.html from the built index after `make build` (which
+  clears public/), then serve public/ and open /e2e.html.
+-->
+<pre id="e2e-out" style="position:fixed;top:0;left:0;z-index:99999;background:#000;color:#0f0;font:11px monospace"></pre>
+<script type="module">
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+const log = [];
+const pre = document.getElementById('e2e-out');
+const check = (n, ok, extra='') => {
+  log.push(`${ok?'PASS':'FAIL'} ${n}${ok?'':' :: '+extra}`);
+  pre.textContent = log.join('\n');
+};
+
+const input = document.getElementById('input');
+const output = document.getElementById('output');
+const type = (t) => { input.value = t; input.dispatchEvent(new Event('input')); };
+const tabEvent = () => new KeyboardEvent('keydown', {key:'Tab', bubbles:true, cancelable:true});
+
+try {
+  // --- semantics, checkable before anything runs ---
+  check('the input has an accessible name',
+        (input.getAttribute('aria-label')||'').length > 0, input.outerHTML.slice(0,80));
+  check('the input is described by the visible prompt',
+        input.getAttribute('aria-describedby') === 'prompt');
+  check('the output is a live log', output.getAttribute('role') === 'log' &&
+        output.getAttribute('aria-live') === 'polite');
+  check('the decorative helpers are hidden from assistive tech',
+        document.getElementById('suggestion').getAttribute('aria-hidden') === 'true' &&
+        document.getElementById('cursor').getAttribute('aria-hidden') === 'true');
+
+  for (let i=0;i<60 && !window.terminalSystem?.wasm;i++) await wait(200);
+  window.terminalSystem.state.systemMode = 'TERMINAL';
+  document.body.classList.add('mode-terminal');
+  const term = document.getElementById('terminal'); if (term) term.style.display='block';
+  window.terminalBoot();
+  for (let i=0;i<150 && window.terminalSystem.state.loginState!=='PROMPT';i++) await wait(200);
+  check('reached a prompt', window.terminalSystem.state.loginState==='PROMPT');
+  check('the command field is not masked at a prompt', input.type === 'text', input.type);
+  check('the command field is not read-only once running', input.readOnly === false);
+
+  // --- the password must be masked ---
+  window.terminalSystem.state.loginState = 'PASSWORD';
+  window.terminalUI.updatePrompt();
+  check('a password prompt masks the field', input.type === 'password', input.type);
+  window.terminalSystem.state.loginState = 'PROMPT';
+  window.terminalUI.updatePrompt();
+  check('and unmasking it afterwards', input.type === 'text', input.type);
+
+  // --- Tab is only claimed when it can do something ---
+  // A synthetic keydown does not cause native tab navigation, so "focus moved"
+  // cannot be observed this way. Whether the handler claimed the key can: that
+  // is exactly what decides whether the browser moves focus, and it is the
+  // contract the fix is about.
+  type('zzz'); await wait(120);
+  const noMatch = tabEvent();
+  input.dispatchEvent(noMatch);
+  check('Tab is not claimed when there is nothing to complete',
+        noMatch.defaultPrevented === false, `defaultPrevented=${noMatch.defaultPrevented}`);
+
+  type('whoa'); await wait(120);
+  const completable = tabEvent();
+  input.dispatchEvent(completable);
+  check('Tab is claimed when the kernel can finish the command',
+        completable.defaultPrevented === true, `defaultPrevented=${completable.defaultPrevented}`);
+  check('and the command was completed', input.value === 'whoami ', JSON.stringify(input.value));
+
+  // An ambiguous prefix has nothing to add on the first press, so the key is
+  // released; the second press lists the candidates, and that is claimed. This
+  // only works if every press is counted — an earlier version counted only the
+  // ones that did something, which made the list unreachable.
+  type('m'); await wait(120);
+  const first = tabEvent(); input.dispatchEvent(first);
+  const second = tabEvent(); input.dispatchEvent(second);
+  check('an ambiguous prefix releases the first press and claims the second',
+        first.defaultPrevented === false && second.defaultPrevented === true,
+        `first=${first.defaultPrevented} second=${second.defaultPrevented}`);
+  check('and the candidates were listed', output.textContent.includes('motd'),
+        output.textContent.slice(-80));
+  type('l'); await wait(120);
+  check('editing the line resets the press count', window.terminalSystem.state.tabCount === 0,
+        String(window.terminalSystem.state.tabCount));
+  input.value = '';
+
+  // --- focus is not stolen from the hub ---
+  window.terminalSystem.state.systemMode = 'HUB';
+  term.style.display = 'none';
+  document.body.classList.remove('mode-terminal');
+  document.body.focus();
+  input.blur();
+  await wait(100);
+  const wasFocused = document.activeElement === input;
+  document.body.dispatchEvent(new MouseEvent('click', {bubbles:true}));
+  await wait(200);
+  check('a click in hub mode does not focus the hidden terminal',
+        !wasFocused && document.activeElement !== input,
+        `wasFocused=${wasFocused} active=${document.activeElement && document.activeElement.tagName}`);
+
+} catch (e) {
+  check('exception', false, e.message + ' @ ' + (e.stack||'').split('\n')[1]);
+}
+pre.textContent = log.join('\n');
+</script>

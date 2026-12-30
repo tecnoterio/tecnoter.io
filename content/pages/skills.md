@@ -1,7 +1,6 @@
 +++
 title = "Expertise"
 slug = "skills"
-group = "directory"
 weight = 2
 +++
 

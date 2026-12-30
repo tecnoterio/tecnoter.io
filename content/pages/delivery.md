@@ -1,7 +1,6 @@
 +++
 title = "Delivery"
 slug = "delivery"
-group = "directory"
 weight = 13
 +++
 

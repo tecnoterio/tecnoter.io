@@ -2,10 +2,11 @@
 title = "Node 1 Architecture Overview"
 date = 2026-01-03
 weight = 355743
-tags = ["system", "hardware"]
 [taxonomies]
-tags = ["system", "hardware"]
+tags = ["system", "hardware", "lore"]
 +++
+
+*From the TT-BBS lore files: a spec sheet for a machine that exists only on the board.*
 
 ### System Specifications
 

@@ -2,9 +2,49 @@
    1. CORE & BASE STYLES
    ========================================================================== */
 
+/* The terminal's font, subset to the characters the shell can actually
+   display and built from the shell's own charset list (scripts/build-font.py).
+   11 KB rather than the 2 MB family.
+
+   It used to be `local('VT323')`, which was not a webfont at all: the browser
+   resolved it if the machine had it, and drew VT323 for letters while
+   substituting a *different* font for every box-drawing and block character,
+   because VT323 has neither. On a machine without it, the whole terminal fell
+   back to a generic monospace. A canvas cannot do per-glyph substitution at
+   all, so this is a requirement there rather than a nicety.
+
+   0xProto Nerd Font Mono, under the SIL Open Font License. Regenerate with
+   `make font`, or switch family with FONT_FAMILY=<name> make font. */
+/* One place for the terminal's type size. The canvas renderer reads this rather
+   than carrying its own copy: the grid's cell metrics come from the font, so if
+   the two disagreed the mirror's text would not line up with the pixels drawn
+   over it. */
+:root {
+  --terminal-font-size: 18px;
+  --terminal-line-height: 1.6;
+}
+
+@font-face {
+  font-family: 'TecnoterMono';
+  src: url('../fonts/terminal.woff2') format('woff2');
+  font-display: swap;
+}
+
+/* The display face, for the few headings that want a pixel font. It used to be
+   linked from Google Fonts in all seven templates, which meant a third-party
+   render-blocking request on every page for a font the search page is the only
+   thing that actually uses — and a page that could not finish rendering with
+   the network off, because its type lived on somebody else's host.
+
+   Declaring it here rather than linking it per page costs nothing where it is
+   unused: a browser only fetches a font that something actually renders with.
+
+   VT323 by Font designers at "Vt323", SIL Open Font License 1.1, subset by
+   scripts/build-display-font.py (`make font-display`). */
 @font-face {
   font-family: 'VT323';
-  src: local('VT323');
+  src: url('../fonts/VT323-subset.woff2') format('woff2');
+  font-display: swap;
 }
 
 body {
@@ -70,8 +110,9 @@ body.mode-bw.mode-terminal {
 
 #terminal {
   display: none;
-  font-family: 'VT323', monospace;
-  font-size: 21px;
+  font-family: 'TecnoterMono', ui-monospace, monospace;
+  font-size: var(--terminal-font-size);
+  line-height: var(--terminal-line-height);
   text-shadow: 0 0 5px rgba(255, 176, 0, 0.4);
 }
 
@@ -110,11 +151,24 @@ body.mode-terminal #terminal { display: block; }
 body.mode-terminal #low-tech-hub { display: none; }
 
 /* INPUT & OUTPUT */
+/* The output fills the width the terminal has. It used to be pinned to 80ch,
+   a constant that disagreed with the shell: the shell was told the real column
+   count, drew its boxes to it, and the browser then wrapped them at 80 anyway.
+   The container is already inset by the bezel, so filling it is the terminal's
+   width by definition. `min()` keeps a very wide window from running a paragraph
+   to 200 characters, which is unreadable even though it fits. */
 #output, #input-line {
-  max-width: 80ch;
+  max-width: min(100%, 132ch);
   margin: 0;
   padding: 0 10px;
 }
+
+/* Shell output is written with textContent, so newlines survive into the DOM
+   and have to be honoured here. pre-wrap rather than pre: a line the shell drew
+   at exactly the column count still wraps rather than overflowing if the window
+   narrows between measuring and painting. This also preserves the padding the
+   bulletin board's frames are built from. */
+#output > div { white-space: pre-wrap; }
 
 #input-line { 
   display: flex; 
@@ -135,7 +189,7 @@ input {
   background: transparent;
   border: none;
   color: #ffb000;
-  font-family: 'VT323', monospace;
+  font-family: 'TecnoterMono', ui-monospace, monospace;
   font-size: 1em;
   outline: none;
   flex: 0 0 auto; /* Stop it from filling the line */
@@ -160,11 +214,38 @@ input:focus ~ #cursor {
   animation: cursor-blink 1s step-end infinite;
 }
 
+/*
+  The inline suggestion: the rest of a completion the kernel has decided on,
+  drawn faintly after the input.
+
+  It is a flex sibling placed after the input box, not anchored to the caret,
+  and the input is sized in `ch` from the value's length — so it lines up only
+  because the caret is normally at the end. Anything that moves the caret
+  desynchronises it, which is why `ArrowLeft` is intercepted in the display
+  rather than left to the browser.
+
+  It also has to restyle with the rest of the terminal. The mode rules below
+  colour the input and the prompt; without matching rules for this, a green or
+  black-and-white terminal showed an amber ghost, which is the one colour on
+  screen that belonged to neither theme.
+*/
 #suggestion {
   color: #ffb000;
   opacity: 0.3;
   pointer-events: none;
-  margin-left: 2px;
+  /* The cursor is one character wide and already holds the next column, so the
+     ghost starts on the cursor's left edge rather than after it. Without this
+     the ghost began a whole character to the right of where typing continues. */
+  margin-left: -1ch;
+}
+
+body.mode-green #suggestion { color: #00ff66; }
+body.mode-bw #suggestion { color: #fff; opacity: 0.45; }
+
+@media (forced-colors: active) {
+  /* Opacity is not how a forced-colours user is told anything, and a 30%
+     ghost is very close to invisible on some backgrounds. */
+  #suggestion { opacity: 1; color: GrayText; }
 }
 
 /* HARDWARE CONTROLS */
@@ -480,7 +561,7 @@ body.mode-terminal .power-lamp { background: #ffb000; box-shadow: 0 0 6px #ffb00
 @keyframes pulse-glow { 0%, 100% { opacity: 0.7; } 50% { opacity: 1; } }
 
 /* HUB CONTENT */
-.hub-wisdom { margin-bottom: 20px; color: #ffb000; opacity: 0.8; font-style: italic; font-family: 'VT323', monospace !important; }
+.hub-wisdom { margin-bottom: 20px; color: #ffb000; opacity: 0.8; font-style: italic; font-family: 'TecnoterMono', ui-monospace, monospace !important; }
 
 .hub-header { 
   display: flex; 
@@ -663,7 +744,7 @@ body.mode-terminal .power-lamp { background: #ffb000; box-shadow: 0 0 6px #ffb00
 }
 .hub-post-item { border-left: 2px solid #333; padding-left: 12px; margin-bottom: 10px; }
 .hub-post-list .hub-post-more {
-  margin-top: 8px; display: inline-block; font-size: 0.8rem;
+  color: #aaa; margin-top: 8px; display: inline-block; font-size: 0.8rem;
   text-transform: uppercase; letter-spacing: 1px;
 }
 #hub-posts-fallback, .hub-post-list { display: flex; flex-direction: column; }
@@ -699,3 +780,58 @@ body.mode-terminal .power-lamp { background: #ffb000; box-shadow: 0 0 6px #ffb00
 .ps1-path { color: #ffcc44; }
 .bezel-logo { position: fixed; bottom: 5px; right: 145px; height: 50px; z-index: 2000; filter: sepia(1) saturate(5) brightness(0.8); }
 .bezel-logo img { height: 100%; width: auto; }
+
+/* Lines the kernel marks for special handling. Shell output is written with
+   textContent, so these preserve the layout the kernel intended rather than
+   relying on a <pre> in the data. */
+.ansi-art { white-space: pre; overflow-x: auto; }
+.cowsay { white-space: pre; color: #5ff; }
+
+/* `bat` output. The kernel emits one line type per block and no markup, so
+   the styling lives here rather than in the data. */
+.md-heading { color: #ffb000; font-weight: bold; }
+.md-rule    { color: #ffb000; }
+.md-list    { color: #9fd; }
+.md-code    { color: #0f0; }
+.md-quote   { color: #999; font-style: italic; }
+body.mode-green .md-heading, body.mode-green .md-rule { color: #00ff66; }
+
+/* ---------------------------------------------------------------- selection
+   The default selection colour is near-invisible against a near-black screen,
+   so selecting output text gave no feedback at all. */
+::selection { background: #ffb00066; color: #fff; }
+body.mode-green ::selection { background: #00ff6666; color: #fff; }
+
+/* ------------------------------------------------------------ reduced motion
+   The site runs a page-wide flicker, a scanline roll and a blinking cursor,
+   all infinite and all unconditional. A visitor who has asked their system to
+   reduce motion has been getting all three. */
+@media (prefers-reduced-motion: reduce) {
+  body.mode-terminal,
+  .crt-roll::after,
+  input:focus ~ #cursor {
+    animation: none !important;
+  }
+  .strong-flicker { display: none !important; }
+  /* The knob labels pulse while the terminal is on. */
+  .control-label { animation: none !important; }
+  * { transition-duration: 0.01ms !important; }
+}
+
+/* Keyboard focus had no style at all, so tabbing through the page showed
+   nothing. Show it, in the text colour, on controls only, so a mouse click
+   does not draw an outline. The terminal's own input is left out: it takes
+   focus when the page loads, so an outline there is a permanent box around the
+   prompt. Its caret already shows where focus is. */
+a:focus-visible, button:focus-visible,
+.hub-link:focus-visible, .retro-btn:focus-visible, .cmd-btn:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+/* A canvas cannot be recoloured by forced-colors, so the display keeps real
+   text in the document for exactly this case. The text layer must stay
+   legible when the system overrides colours. */
+@media (forced-colors: active) {
+  #output, #input-line { forced-color-adjust: none; color: CanvasText; background: Canvas; }
+}

@@ -1,6 +1,6 @@
 base_url = "https://tecnoter.io"
 title = "tecnoterio"
-description = "Systems engineering: Unix and Linux, infrastructure as code, GitOps, and observability."
+description = "Systems engineering for Unix and Linux, infrastructure as code, GitOps, observability, and the decentralized web."
 compile_sass = true
 build_search_index = true
 generate_feeds = true
@@ -21,7 +21,7 @@ socials = [
     {name = "bluesky", url = "https://bsky.app/profile/tecnoterio"},
 ]
 
-system_info = {uptime = "42 days, 13:07", load_average = "0.42, 0.38, 0.45", motd_suggestion = "Type 'help' to see available commands. Use Ctrl+D or 'logout' to exit.", node_name = "tecnoterio node 1"}
+system_info = {uptime = "42 days, 13:07", load_average = "0.42, 0.38, 0.45", motd_suggestion = "Type 'help' to see every command.", node_name = "tecnoterio node 1"}
 
 menu_main = [
     {name = "Posts", url = "/posts/", weight = 1},

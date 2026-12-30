@@ -7,10 +7,12 @@ Welcome to the **tecnoter.io** documentation. This project is a hybrid website u
 - **[Usage & Compatibility](./usage.md)**: User guide, system requirements, and fallback mode information.
 - **[Architecture](./architecture.md)**: Technical overview of the dual-engine system, data bridge, and filesystem logic.
 - **[Commands](./commands.md)**: User guide for terminal commands and developer guide for adding new ones.
-- **[Deployment](./deployment.md)**: How the site is published, pull request previews, and the settings check.
+- **[Deployment](./deployment.md)**: How the site is published and the settings check.
 - **[Development](./development.md)**: Historical bug investigations, pre-dating the Zola migration.
 - **[Hugo to Zola](./hugo-to-zola-migration.md)**: What Tera and Hugo disagree about, and the traps in porting between them.
+- **[Long-term plan](./long-term-plan.md)**: What has been done, the phases ahead, and the open decisions.
 - **[Roadmap](../ROADMAP.md)**: Project status and future goals.
+- **[Archive](./archive/)**: Superseded plans and investigations, kept for history.
 
 ## Core Philosophy
 

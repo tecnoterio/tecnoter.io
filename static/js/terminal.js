@@ -1,36 +1,15 @@
-import { state, fs, VALID_USERS, syncState, initWasm, wasm } from '/js/system.js';
+import { state, syncState, setState, initWasm, wasm, runKernel, loadContent } from './system.js';
 
 /* -------------------------
    SESSIONS & LOGOUT
 -------------------------- */
 
-let audioCtx = null;
 let input, output, print, getPS1, updatePrompt, initUIElements, run, initListeners;
 
-async function beep(freq = 800, duration = 150) {
-  if (!audioCtx) return;
-  try {
-    if (audioCtx.state === 'suspended') {
-      await audioCtx.resume();
-    }
-    const oscillator = audioCtx.createOscillator();
-    const gainNode = audioCtx.createGain();
-    oscillator.type = 'square';
-    oscillator.frequency.setValueAtTime(freq, audioCtx.currentTime);
-    gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
-    oscillator.connect(gainNode);
-    gainNode.connect(audioCtx.destination);
-    oscillator.start();
-    setTimeout(() => oscillator.stop(), duration);
-  } catch (e) {
-    console.warn("Audio playback failed:", e);
-  }
-}
-
 function logout() {
-  state.loginState = "UNINITIALIZED";
-  state.currentUser = "guest";
-  state.cwd = "/";
+  setState({ loginState: "UNINITIALIZED" });
+  setState({ currentUser: "guest" });
+  setState({ cwd: "/" });
   if (updatePrompt) updatePrompt();
   if (output) output.innerHTML = "";
   if (print) print("Session terminated. Logging out...");
@@ -41,20 +20,17 @@ function logout() {
    BOOT SEQUENCE
 -------------------------- */
 async function boot() {
-  state.loginState = "BOOT";
+  setState({ loginState: "BOOT" });
   if (updatePrompt) updatePrompt();
-  if (input) input.disabled = true;
+  // readonly, not disabled: a disabled element loses focus, and focus
+  // landing on <body> mid-boot is silent disorientation for anyone
+  // navigating by keyboard or listening to announcements.
+  if (input) { input.readOnly = true; input.blur(); }
   
-  if (audioCtx && audioCtx.state === 'suspended') {
-    await audioCtx.resume();
-  }
-
-  beep(800, 150);
-
   const currentWasm = window.terminalSystem?.wasm || wasm;
 
   if (currentWasm) {
-    const response = currentWasm.process_input(state, "_boot");
+    const response = runKernel("_boot");
     if (response && response.handled) {
       const hasHash = !!window.location.hash;
       const delay = hasHash ? 50 : 150;
@@ -102,10 +78,10 @@ async function simulateTyping(text) {
 }
 
 function startLoginProcess() {
-  state.loginState = "LOGIN";
+  setState({ loginState: "LOGIN" });
   if (updatePrompt) updatePrompt();
   if (input) {
-    input.disabled = false;
+    input.readOnly = false;
     input.focus();
   }
   
@@ -163,13 +139,13 @@ async function handleLogin(user) {
 
   if (state.loginState === "LOGIN") {
     if (!username) return;
-    state.loginState = "AUTHENTICATING";
+    setState({ loginState: "AUTHENTICATING" });
     if (updatePrompt) updatePrompt();
     if (input) input.value = "";
 
     const currentWasm = window.terminalSystem?.wasm || wasm;
     if (currentWasm) {
-      const response = currentWasm.process_input(state, `_login ${username}`);
+      const response = runKernel(`_login ${username}`);
       if (response && response.handled) {
         for (const lineObj of response.lines) {
           if (print) print(lineObj.text, lineObj.lineType);
@@ -187,7 +163,7 @@ async function handleLogin(user) {
           } else if (state.loginState === "PROMPT" || state.loginState === "BBS_MAIN") {
              // Success - finishLogin or enterBBS will update prompt after their MOTD
              if (state.loginState === "BBS_MAIN") {
-                import('/js/bbs.js').then(m => m.enterBBS());
+                import('./bbs.js').then(m => m.enterBBS());
              } else {
                 finishLogin();
              }
@@ -195,24 +171,27 @@ async function handleLogin(user) {
         }
       }
     } else {
-        state.currentUser = username;
+        setState({ currentUser: username });
         finishLogin();
     }
   }
 }
 
 function finishLogin() {
-  state.loginState = "PROMPT";
+  setState({ loginState: "PROMPT" });
+  // Draw the prompt now. The MOTD below prints after an import, and the prompt
+  // should not wait for it.
+  if (updatePrompt) updatePrompt();
   
   if (input) {
     input.value = "";
-    input.disabled = false;
+    input.readOnly = false;
     input.focus();
     input.dispatchEvent(new Event('input'));
   }
 
   // Use WASM MOTD
-  import('/js/commands.js').then(m => {
+  import('./commands.js').then(m => {
       m.run("motd");
       
       const hash = (window.location.hash || "").substring(1);
@@ -227,7 +206,7 @@ function finishLogin() {
 function handleHash() {
   const hash = window.location.hash.substring(1);
   if (hash) {
-    import('/js/commands.js').then(m => {
+    import('./commands.js').then(m => {
         if (print) print(`${getPS1()} cat ${hash}`);
         m.run(`cat ${hash}`);
     });
@@ -247,7 +226,11 @@ window.addEventListener("terminal-logout", () => {
 -------------------------- */
 
 function initTerminal() {
+  // A media query cannot reach this one, because the flicker is added from a
+  // timer rather than from CSS. It has to ask.
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   setInterval(() => {
+    if (reduceMotion?.matches) return;
     const rand = Math.random();
     const body = document.body;
     if (rand < 0.01) {
@@ -257,111 +240,55 @@ function initTerminal() {
   }, 10000);
 
   // Dynamic imports inside init function to break early circular dependency chains
-  // First fetch index.json to populate state, then load modules.
+  // The kernel fetches index.json and loads it, then the display modules start.
   // SITE_BASE is empty on the live site and set to a subfolder path for PR previews.
-  fetch((window.SITE_BASE || "") + "/index.json")
-    .then(r => r.json())
-    .then(data => {
-      state.posts = data.posts || [];
-      state.pages = data.pages || [];
-      state.socials = data.socials || window.siteSocial || [];
-      state.fortunes = data.fortunes || window.siteFortunes || [];
-      state.systemInfo = data.systemInfo || state.systemInfo;
-      state.systemInfo.currentDate = new Date().toDateString();
-      
-      // Update virtual fs for completions if needed
-      fs["/posts"] = state.posts.map(p => p.slug);
-      fs["/pages"] = state.pages.map(p => p.slug);
-      
-      const allTags = [...new Set([...state.posts.flatMap(p => p.tags || []), ...state.pages.flatMap(p => p.tags || [])])];
-      const allCats = [...new Set([...state.posts.flatMap(p => p.categories || []), ...state.pages.flatMap(p => p.categories || [])])];
-      
-      fs["/tags"] = allTags;
-      fs["/categories"] = allCats;
-      fs["/"] = ["posts", "pages", "tags", "categories", ...state.pages.map(p => p.slug)];
-      
-      allTags.forEach(tag => {
-          fs[`/tags/${tag}`] = [
-              ...state.posts.filter(p => p.tags?.includes(tag)).map(p => p.slug),
-              ...state.pages.filter(p => p.tags?.includes(tag)).map(p => p.slug)
-          ];
-      });
-      
-      allCats.forEach(cat => {
-          fs[`/categories/${cat}`] = [
-              ...state.posts.filter(p => p.categories?.includes(cat)).map(p => p.slug),
-              ...state.pages.filter(p => p.categories?.includes(cat)).map(p => p.slug)
-          ];
-      });
-      
-      // Now load the module dependencies
-      Promise.all([
-        import('/js/ui.js'),
-        import('/js/commands.js'),
-        import('/js/listeners.js')
-      ]).then(([uiModule, commandsModule, listenersModule]) => {
-        // Capture from UI
-        initUIElements = uiModule.initUIElements;
-        print = uiModule.print;
-        updatePrompt = uiModule.updatePrompt;
-        getPS1 = uiModule.getPS1;
-        
-        // Capture from Commands
-        run = commandsModule.run;
-        
-        // Capture from Listeners
-        initListeners = listenersModule.initListeners;
-
-        // Initialize UI
-        if (!initUIElements()) {
-           console.warn("UI elements not found during initTerminal");
-        }
-        
-        // Sync references
-        input = uiModule.input;
-        output = uiModule.output;
-        
-        initListeners({ onLogout: logout, onLogin: handleLogin });
-        
-        // Only auto-boot on the index page if in terminal mode
-        if (state.systemMode === 'TERMINAL' && !window.isInternalPage) {
-            boot();
-        } else {
-            // In HUB mode or internal page, just ready the gateway
-            print("KERNEL LOADED (JS-WASM GATEWAY ONLINE)", "bbs-footer");
-        }
-      }).catch(err => {
-        console.error("Module loading sequence failed:", err);
-      });
-    })
-.catch((err) => {
+  // The shell starts either way: without content it has no posts or pages to list,
+  // but a terminal that refuses to start is worse than an empty one.
+  loadContent((window.SITE_BASE || "") + "/index.json").then(
+    () => startShell(),
+    (err) => {
       console.error("Error loading system content:", err);
-      // Load modules even if fetch fails
-      Promise.all([
-        import('/js/ui.js'),
-        import('/js/commands.js'),
-        import('/js/listeners.js')
-      ]).then(([uiModule, commandsModule, listenersModule]) => {
-        initUIElements = uiModule.initUIElements;
-        print = uiModule.print;
-        updatePrompt = uiModule.updatePrompt;
-        getPS1 = uiModule.getPS1;
-        run = commandsModule.run;
-        initListeners = listenersModule.initListeners;
+      startShell();
+    },
+  );
+}
 
-        if (!initUIElements()) {
-           console.warn("UI elements not found during initTerminal");
-        }
-        
-        input = uiModule.input;
-        output = uiModule.output;
-        
-        initListeners({ onLogout: logout, onLogin: handleLogin });
-        if (state.systemMode === 'TERMINAL') boot();
-      }).catch(err => {
-        console.error("Module loading sequence failed:", err);
-      });
-    });
+/**
+ * Load the display modules and wire the shell together.
+ *
+ * This was written out twice — once after a successful content fetch and once
+ * after a failed one — and the copies had already drifted: the failure path
+ * lost the `!window.isInternalPage` guard, so a failed fetch on an internal page
+ * booted the terminal where the success path deliberately would not.
+ */
+async function startShell() {
+  const [uiModule, commandsModule, listenersModule] = await Promise.all([
+    import('./ui.js'),
+    import('./commands.js'),
+    import('./listeners.js')
+  ]);
+
+  initUIElements = uiModule.initUIElements;
+  print = uiModule.print;
+  updatePrompt = uiModule.updatePrompt;
+  getPS1 = uiModule.getPS1;
+  run = commandsModule.run;
+  initListeners = listenersModule.initListeners;
+
+  if (!initUIElements()) {
+    console.warn("UI elements not found during initTerminal");
+  }
+
+  input = uiModule.input;
+  output = uiModule.output;
+
+  initListeners({ onLogout: logout, onLogin: handleLogin });
+
+  if (state.systemMode === 'TERMINAL' && !window.isInternalPage) {
+    boot();
+  } else {
+    print("KERNEL LOADED (JS-WASM GATEWAY ONLINE)", "bbs-footer");
+  }
 }
 
 window.terminalBoot = boot;

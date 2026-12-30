@@ -1,4 +1,4 @@
-import { state } from '/js/system.js';
+import { state } from './system.js';
 // v4 - Refactored for dynamic site content
 
 /**
@@ -51,8 +51,8 @@ export function populateHubPosts() {
     
     const a = document.createElement('a');
     a.className = 'hub-post-link';
-    a.href = 'javascript:void(0)';
-    a.innerHTML = post.title;
+    a.href = post.url;
+    a.textContent = post.title;
     a.onclick = (e) => {
       e.preventDefault();
       const cleanUrl = post.url.endsWith('/') ? post.url : post.url + "/";
@@ -106,7 +106,9 @@ function initHubLinks() {
             
             // Handle hub post links (static posts)
             const postLink = e.target.closest('.hub-post-link');
-            if (postLink && postLink.href && postLink.href !== 'javascript:void(0)') {
+            // A post link that was clicked has already been handled by its own
+            // onclick, which calls preventDefault. Do not fetch it twice.
+            if (postLink && postLink.href && !e.defaultPrevented) {
                 const url = postLink.href;
                 const slug = url.split('/').filter(Boolean).pop();
                 const page = state.pages.find(p => p.slug === slug);

@@ -1,7 +1,6 @@
 +++
 title = "Contact"
 slug = "contact"
-group = "directory"
 weight = 3
 +++
 

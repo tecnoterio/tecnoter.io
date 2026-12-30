@@ -1,13 +1,11 @@
 +++
 title = "About"
 slug = "bio"
-group = "directory"
 weight = 1
 +++
-
-Tecnoter.io is a systems engineering company with a long career building
-software and the infrastructure it runs on. Both halves of that work are done
-by the same engineers: the service and the systems, the code and the cluster,
+Tecnoter.io is a systems engineering company, founded in 2024 by engineers
+with a long career building software and the infrastructure it runs on.
+Both halves of that work are done by the same engineers: the service and the systems, the code and the cluster,
 the design and the page at 3 a.m.
 
 That is not an unusual combination to describe, but it is an unusual one to
@@ -29,7 +27,8 @@ problems rarely respect the boundary.
 
 We started from a simple position: systems should be reproducible,
 inspectable, and boring to operate. A system nobody can explain is a system
-nobody can fix under pressure. That conviction has not changed as the tooling
+nobody can fix under pressure. We pair the tactile discipline of computing's
+past with the scalable future of the decentralized web. That conviction has not changed as the tooling
 around us has.
 
 Our work leans on declarative configuration. Terraform, Ansible, Helm, and

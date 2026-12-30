@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+{% set base = get_env(name="TECNOTER_BASE", default="") %}
+{#- /terminal/ used to be a standalone page with its own pretend shell, which
+    never loaded the real one. The real shell runs on the home page, so this
+    sends the visitor there. A meta refresh rather than Zola's aliases, because
+    those point at base_url, and a PR preview would redirect to production. -#}
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="refresh" content="0; url={{ base }}/">
+  <link rel="canonical" href="{{ base }}/">
+  <title>{{ section.title }} | {{ config.title }}</title>
+  <link rel="stylesheet" href="{{ base }}/css/terminal.css">
+</head>
+<body>
+  <p><a href="{{ base }}/">The terminal is on the home page.</a></p>
+</body>
+</html>

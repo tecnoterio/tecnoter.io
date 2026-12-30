@@ -1,7 +1,6 @@
 +++
 title = "Systems and Infrastructure"
 slug = "systems"
-group = "directory"
 weight = 12
 +++
 

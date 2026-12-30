@@ -1,7 +1,6 @@
 +++
 title = "Observability and Data"
 slug = "observability"
-group = "directory"
 weight = 14
 +++
 

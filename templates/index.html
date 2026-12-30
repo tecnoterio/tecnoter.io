@@ -1,8 +1,9 @@
 <!DOCTYPE html>
 {% set base = get_env(name="TECNOTER_BASE", default="") %}
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ config.title }}</title>
   <link rel="icon" type="image/svg+xml" href="{{ base }}/favicon.svg">
 {% set page_title = config.title %}
@@ -10,9 +11,6 @@
 {% set page_url = config.base_url ~ "/" %}
 {% set page_date = "" %}
 {% include "partials/meta.html" %}
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ base }}/css/terminal.css">
   <noscript>
     <style>
@@ -29,18 +27,6 @@
 {% include "partials/terminal_frame.html" %}
 
 <script>
-  window.siteSocial = [];
-  {% for s in config.extra.socials %}
-  window.siteSocial.push({name: "{{ s.name }}", url: "{{ s.url }}"});
-  {% endfor %}
-  
-  window.siteFortunes = [
-    {% set fortunes = load_data(path="data/fortunes.toml") %}
-    {% for fortune in fortunes.fortunes %}
-    {text: "{{ fortune.text }}"},
-    {% endfor %}
-  ];
-  
   window.SITE_BASE = "{{ base }}";
   window.isInternalPage = false;
 </script>

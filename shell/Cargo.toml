@@ -1,0 +1,49 @@
+[package]
+name = "tecnoter-shell"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+# Only the command-line builds need libc, and only to restore default SIGPIPE
+# handling so that `tt "matrix" | head` does not panic on a closed pipe. It is
+# target-gated so the WASM build never pulls it in.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# The browser front door is the tecnoter-web crate in ../web. This crate is the
+# kernel alone: it has no browser dependency, and runs natively as `tt`.
+[features]
+# The `tt` binary is native-only: it points the storage and network seams at
+# directories on the machine, which have no meaning in a browser, so it is left
+# out of a WebAssembly build.
+#
+# On by default, so that `cargo build`, `cargo test` and `cargo run --bin tt`
+# all do what they look like they should — a feature that silently excludes the
+# main binary from an ordinary build is a trap, and it caught me running a stale
+# one. A WebAssembly build passes `--no-default-features`, which is the only
+# place the distinction is needed.
+default = ["cli"]
+cli = []
+
+[[bin]]
+name = "tt"
+path = "src/bin/tt.rs"
+required-features = ["cli"]
+
+
+[profile.release]
+opt-level = "z"
+# The kernel is the largest asset this site ships, on every page that runs a
+# shell. These two cost build time and nothing at runtime. Measured: together
+# with the `wasm-opt` pass in the Makefile they take the binary from 338,120 to
+# 319,350 bytes, which is 2.1% gzipped — far less than the 15-30% this is
+# usually claimed to be worth, because gzip already collapses most of what the
+# optimiser removes. See docs/archive/plan.md 3.7.
+#
+# `panic = "abort"` was tried and left out: it was worth 29 bytes gzipped, which
+# does not justify making a panic in a test fatal.
+lto = true
+codegen-units = 1

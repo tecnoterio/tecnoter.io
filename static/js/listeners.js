@@ -1,94 +1,98 @@
-import { state, fs, resolvePath } from '/js/system.js';
-import { input, output, print, getPS1, updatePrompt, suggestionElement } from '/js/ui.js';
-import { renderHubContent, populateHubPosts } from '/js/fbui.js';
+import { state, setState, rememberCommand, previousCommand, nextCommand, suggestFor, completeFor } from './system.js';
+import { input, print, getPS1, suggestionElement } from './ui.js';
+import { populateHubPosts } from './fbui.js';
 
-let run, man;
+let run;
 
-export function handleAutocomplete() {
-  const val = input.value;
-  const parts = val.split(" ");
-  const isCommand = parts.length === 1;
+/**
+ * Clear the inline suggestion.
+ *
+ * Module scope, not inside `initListeners`, because `setInputValue` needs it and
+ * `setInputValue` is called from places that run before the listeners exist —
+ * a scoped copy would have been a ReferenceError waiting for the first Tab.
+ */
+function clearSuggestion() {
+  if (suggestionElement) suggestionElement.textContent = "";
+}
 
-  if (window.terminalSystem?.wasm) {
-    const resp = window.terminalSystem.wasm.process_input(state, `_autocomplete ${val}`);
-    if (resp && resp.lines && resp.lines[0]) {
-      const matches = resp.lines[0].text ? resp.lines[0].text.split(" ").filter(Boolean) : [];
-      applyMatches(matches, parts, isCommand);
-    }
+/**
+ * Recompute the inline suggestion for whatever is in the input now.
+ *
+ * Called from the `input` event and from every path that rewrites the line
+ * without firing one. A suggestion that outlives the text it was computed from
+ * is not a cosmetic problem: pressing Right afterwards appends the stale
+ * remainder to whatever is on screen by then, which is how a recalled history
+ * entry could end up carrying the tail of a command from before it.
+ */
+function triggerSuggestion() {
+  if (!suggestionElement || state.loginState !== "PROMPT" || !input.value) {
+    clearSuggestion();
+    return;
+  }
+  const remainder = suggestFor(input.value);
+  if (remainder) {
+    suggestionElement.textContent = remainder;
+  } else {
+    clearSuggestion();
   }
 }
 
-function applyMatches(matches, parts, isCommand) {
-  const originalLastWord = parts[parts.length - 1];
-  if (matches.length === 0) {
+/** Write a decision the kernel has already made into the input. */
+function applyCompletion(result) {
+  if (result.action === "insert" || result.action === "prefix") {
+    setInputValue(result.value);
     state.tabCount = 0;
-  } else if (matches.length === 1) {
-    const fullPath = resolvePath(matches[0]);
-    const isDir = fs[fullPath];
-    parts[parts.length - 1] = matches[0];
-    input.value = parts.join(" ") + (isDir ? "/" : " ");
+  } else if (result.action === "list") {
     state.tabCount = 0;
-    input.style.width = Math.max(1, input.value.length) + "ch";
-  } else {
-    state.tabCount++;
-    let prefix = matches[0];
-    for (let i = 1; i < matches.length; i++) {
-        while (!matches[i].startsWith(prefix)) {
-            prefix = prefix.substring(0, prefix.length - 1);
-        }
-    }
-    
-    if (prefix.length > originalLastWord.length) {
-      parts[parts.length - 1] = prefix;
-      input.value = parts.join(" ");
-      input.style.width = Math.max(1, input.value.length) + "ch";
-    } else if (state.tabCount >= 2) {
-      print(`${getPS1()} ${input.value}`);
-      print(matches.map(m => m.split("/").pop()).join("  "), "cmd-list");
-      state.tabCount = 0;
-    }
+    print(`${getPS1()} ${input.value}`);
+    print(result.items.join("  "), "cmd-list");
   }
+}
+
+/**
+ * Put a value in the input without firing an `input` event.
+ *
+ * Every path through here has to leave the ghost correct, because the ghost is
+ * derived from the text and this bypasses the only event that recomputes it.
+ * The first version did not, and the symptom was a suggestion belonging to a
+ * line that no longer existed: type `cat /pages/al`, see a ghost, press Tab,
+ * and the completed line was `cat /pages/alp` with a stale `p` still drawn
+ * after it. It read as a suggestion that made no sense, which is exactly what
+ * it was.
+ */
+function setInputValue(value) {
+  input.value = value;
+  input.style.width = Math.max(1, value.length) + "ch";
+  clearSuggestion();
+  // Recompute rather than clear: after a Tab the new line may itself have a
+  // ghost, and after ArrowUp it may have a different one entirely.
+  triggerSuggestion();
 }
 
 // Global Engagement Listener (Top Level - always active)
-document.addEventListener("click", () => {
+document.addEventListener("click", (event) => {
   if (state.loginState === "UNINITIALIZED") {
     if (typeof window.terminalBoot === 'function') window.terminalBoot();
   }
-  // Focus input if terminal is visible
+  // Focus the input only when the terminal is actually the visible mode.
+  // This fired from any click on the page, including in hub mode, where it
+  // focused an input inside a display:none region — moving focus somewhere the
+  // keyboard user could not see or reach.
+  if (state.systemMode !== "TERMINAL") return;
   const input = document.getElementById("input");
-  if (input && !window.getSelection().toString()) input.focus();
+  if (!input || input.disabled || input.readOnly) return;
+  // Do not steal focus from someone selecting output text, and not from a click
+  // that landed on a control the visitor is trying to use.
+  if (window.getSelection().toString()) return;
+  if (event.target.closest("button, a, input, select, textarea")) return;
+  input.focus();
 });
 
 export function initListeners(handlers) {
-  import('/js/commands.js').then(module => {
+  import('./commands.js').then(module => {
     run = module.run;
   });
   const { onLogout, onLogin } = handlers;
-
-  function clearSuggestion() {
-    if (suggestionElement) suggestionElement.textContent = "";
-  }
-
-  function triggerSuggestion() {
-    if (!suggestionElement || state.loginState !== "PROMPT" || !input.value) {
-      clearSuggestion();
-      return;
-    }
-    if (window.terminalSystem?.wasm) {
-      const resp = window.terminalSystem.wasm.process_input(state, `_suggest ${input.value}`);
-      if (resp && resp.lines && resp.lines[0] && resp.lines[0].text) {
-        const full = resp.lines[0].text;
-        if (full.startsWith(input.value)) {
-          suggestionElement.textContent = full.substring(input.value.length);
-        } else {
-          clearSuggestion();
-        }
-      } else {
-        clearSuggestion();
-      }
-    }
-  }
 
   function setSystemMode(mode) {
     state.systemMode = mode;
@@ -141,7 +145,7 @@ export function initListeners(handlers) {
   const logoHome = document.getElementById('logo-home');
   const handleLogoHome = () => {
     if (window.isInternalPage) {
-        window.location.href = "/";
+        window.location.href = (window.SITE_BASE || "") + "/";
         return;
     }
     setSystemMode('HUB');
@@ -182,7 +186,7 @@ export function initListeners(handlers) {
     if (!cmd) return;
 
     if (state.loginState.startsWith("BBS")) {
-        import('/js/bbs.js').then(m => m.handleBBSInput(cmd));
+        import('./bbs.js').then(m => m.handleBBSInput(cmd));
     } else if (state.loginState === "PROMPT") {
         const fullCmd = cmd === 'ls' ? 'ls' : `bbs ${cmd}`;
         run(fullCmd);
@@ -194,7 +198,7 @@ export function initListeners(handlers) {
   let currentDebugRotation = 0;
   debugKnob?.addEventListener('click', () => {
     const knobEl = document.getElementById('knob-debug');
-    state.debugMode = !state.debugMode;
+    setState({ debugMode: !state.debugMode });
     currentDebugRotation = state.debugMode ? 45 : 0;
     if (knobEl) {
         knobEl.style.transform = `rotate(${currentDebugRotation}deg)`;
@@ -219,6 +223,9 @@ export function initListeners(handlers) {
   if (input) {
     input.addEventListener("input", () => {
       input.style.width = input.value.length + "ch";
+      // Editing the line starts a new completion attempt, so the count of
+      // consecutive Tab presses resets.
+      state.tabCount = 0;
       triggerSuggestion();
     });
 
@@ -229,8 +236,8 @@ export function initListeners(handlers) {
 
       if (state.loginState === "BBS_PAUSE") {
         e.preventDefault();
-        state.loginState = "BBS_MAIN";
-        import('/js/bbs.js').then(m => m.showBBSMainMenu());
+        setState({ loginState: "BBS_MAIN" });
+        import('./bbs.js').then(m => m.showBBSMainMenu());
         return;
       }
 
@@ -238,7 +245,7 @@ export function initListeners(handlers) {
         const bbsKeys = ["q", "m", "n", "p", "h", "r", "w", "x", "a", "l", "e", "s", "u", "b", "f", "t"];
         if (bbsKeys.includes(k) && k.length === 1) {
           e.preventDefault();
-          import('/js/bbs.js').then(m => m.handleBBSInput(k));
+          import('./bbs.js').then(m => m.handleBBSInput(k));
           return;
         }
       }
@@ -251,62 +258,93 @@ export function initListeners(handlers) {
         if (state.loginState.startsWith("BBS")) run("q");
       }
 
-      if (e.ctrlKey) {
-        if (k === "u") { e.preventDefault(); input.value = ""; input.style.width = "1ch"; clearSuggestion(); }
-        else if (k === "c") { e.preventDefault(); clearSuggestion(); if (state.loginState === "PROMPT") print(`${getPS1()} ${input.value}^C`); else print("^C"); input.value = ""; input.style.width = "1ch"; }
-        else if (k === "d") { e.preventDefault(); onLogout(); }
+      // The interrupt keys, each doing what a terminal does with it.
+      //
+      // Ctrl-D used to log out from anywhere, abandoning whatever was half
+      // typed. It is end-of-input, so it ends the session only when the line is
+      // already empty; with text pending it does nothing, which is what leaves
+      // the line alone rather than throwing it away.
+      if (e.ctrlKey && !e.altKey && !e.metaKey) {
+        if (k === "l") {
+          e.preventDefault();
+          run("clear");
+        } else if (k === "u") {
+          e.preventDefault();
+          setInputValue("");
+          clearSuggestion();
+        } else if (k === "c") {
+          e.preventDefault();
+          clearSuggestion();
+          if (state.loginState === "PROMPT") print(`${getPS1()} ${input.value}^C`);
+          else print("^C");
+          setInputValue("");
+        } else if (k === "d") {
+          e.preventDefault();
+          if (input.value === "") onLogout();
+        }
       }
 
       if (e.key === "Enter") {
         const val = input.value.trim();
-        input.value = ""; 
+        input.value = "";
         input.style.width = "1ch";
         clearSuggestion();
         if (state.loginState === "LOGIN") { onLogin(val); return; }
-        if (isBBS || state.loginState === "PROMPT" || state.loginState === "PASSWORD") {
+        if (isBBS || state.loginState === "PROMPT" || state.loginState === "PASSWORD"
+            || state.loginState === "EDITING" || state.loginState === "MAIL"
+            || state.loginState === "MESSAGE") {
           if (state.loginState === "PROMPT" && val) {
             print(`${getPS1()} ${val}`);
-            // Save to history
-            state.history.push(val);
-            if (state.history.length > 100) state.history.shift();
-            state.histIndex = -1;
-            localStorage.setItem('tecnoter_history', JSON.stringify(state.history));
+            rememberCommand(val);
           }
           run(val);
+        }
+      }
+
+      if (e.key === "Tab" && state.loginState === "PROMPT") {
+        // Tab completes, but only when there is something to complete.
+        // Otherwise it moves focus, which it previously never did: the key was
+        // captured unconditionally, so a keyboard-only user could not tab out of
+        // the terminal at all. Check the kernel first and only claim the key if
+        // it would actually do something.
+        const decision = completeFor(input.value, state.tabCount);
+        // Count every press, not only the ones that do something. An ambiguous
+        // prefix has nothing to add on the first press, so if the count only
+        // advanced when the key was claimed, the second press would see the
+        // same state as the first and the candidate list would be unreachable.
+        state.tabCount++;
+        if (decision.action !== "none" || (suggestionElement && suggestionElement.textContent)) {
+          e.preventDefault();
+          applyCompletion(decision);
         }
       }
 
       if (state.loginState === "PROMPT") {
         if (e.key === "ArrowUp") {
           e.preventDefault();
-          if (state.history.length > 0) {
-            if (state.histIndex === -1) state.histIndex = state.history.length - 1;
-            else if (state.histIndex > 0) state.histIndex--;
-            input.value = state.history[state.histIndex];
-            input.style.width = Math.max(1, input.value.length) + "ch";
-          }
+          const entry = previousCommand();
+          if (entry !== null) setInputValue(entry);
         }
         if (e.key === "ArrowDown") {
           e.preventDefault();
-          if (state.histIndex !== -1) {
-            if (state.histIndex < state.history.length - 1) {
-              state.histIndex++;
-              input.value = state.history[state.histIndex];
-            } else {
-              state.histIndex = -1;
-              input.value = "";
-            }
-            input.style.width = Math.max(1, input.value.length) + "ch";
-          }
+          const entry = nextCommand();
+          // Walking off the end of history means back to an empty line.
+          setInputValue(entry ?? "");
         }
-        if (e.key === "ArrowRight" || e.key === "Tab") {
+        if (e.key === "ArrowRight") {
           if (suggestionElement && suggestionElement.textContent) {
             e.preventDefault();
-            input.value += suggestionElement.textContent;
-            input.style.width = Math.max(1, input.value.length) + "ch";
-            clearSuggestion();
+            setInputValue(input.value + suggestionElement.textContent);
             return;
           }
+        }
+        if (e.key === "ArrowLeft") {
+          // The ghost is drawn after the input box, so it is only true while the
+          // caret is at the end. Moving the caret left leaves it pointing at a
+          // suggestion that no longer sits where the next character will go, and
+          // ArrowRight would then append the remainder to the end of the line
+          // rather than at the caret. Clear it and let the caret move.
+          clearSuggestion();
         }
       }
     });

@@ -5,7 +5,7 @@
 Tecnoter.io is built on a rigid separation of concerns to ensure performance and logical purity.
 
 ### 1. The Engine (Rust Kernel)
-- **Source**: `shell_wasm/src/`
+- **Source**: `shell/src/`
 - **Ownership**: Filesystem logic, command parsing, state management, and external data retrieval.
 - **Independence**: The Kernel is now "Pure Rust." It performs its own networking (`fetch`) and time-keeping via `web-sys` and `js-sys`.
 - **Output**: Generates a stream of `WasmLine` objects with semantic types (e.g., `regular`, `bbs-title`, `internalInstruction`).

@@ -1,15 +1,13 @@
 <!DOCTYPE html>
 {% set base = get_env(name="TECNOTER_BASE", default="") %}
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>NO CARRIER | {{ config.title }}</title>
   <link rel="icon" type="image/svg+xml" href="{{ base }}/favicon.svg">
   <meta name="description" content="Requested path not found on tecnoter.io node 1.">
   <meta name="robots" content="noindex">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ base }}/css/terminal.css">
   <style>
     body { display: block; overflow: auto; background: #0b0b0d; color: #00ff66; }
