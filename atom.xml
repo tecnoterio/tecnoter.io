@@ -1,25 +1,1188 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom" xml:lang="en">
     <title>tecnoterio</title>
-    <subtitle>Electronic Art, Web3, and Low-tech Engineering.</subtitle>
+    <subtitle>Systems engineering: Unix and Linux, infrastructure as code, GitOps, and observability.</subtitle>
     <link rel="self" type="application/atom+xml" href="https://tecnoter.io/atom.xml"/>
     <link rel="alternate" type="text/html" href="https://tecnoter.io"/>
     <generator uri="https://www.getzola.org/">Zola</generator>
-    <updated>2026-01-03T00:00:00+00:00</updated>
+    <updated>2026-03-06T00:00:00+00:00</updated>
     <id>https://tecnoter.io/atom.xml</id>
     <entry xml:lang="en">
-        <title>Hello World</title>
-        <published>2026-01-03T00:00:00+00:00</published>
-        <updated>2026-01-03T00:00:00+00:00</updated>
+        <title>The Build Was Green and the Pipeline Was Lying</title>
+        <published>2026-03-06T00:00:00+00:00</published>
+        <updated>2026-03-06T00:00:00+00:00</updated>
         
         <author>
           <name>Unknown</name>
         </author>
         
-        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/hello-world/"/>
-        <id>https://tecnoter.io/posts/hello-world/</id>
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/the-build-was-green-and-the-pipeline-was-lying/"/>
+        <id>https://tecnoter.io/posts/the-build-was-green-and-the-pipeline-was-lying/</id>
         
-        <content type="html" xml:base="https://tecnoter.io/posts/hello-world/"></content>
+        <content type="html" xml:base="https://tecnoter.io/posts/the-build-was-green-and-the-pipeline-was-lying/">&lt;p&gt;A pull request target ran with write permissions to production, from a fork.
+It was a test that needed access to a secret, which is a small and entirely
+ordinary request, and the answer was to change the trigger so the untrusted
+code could not reach the privileged runner. The specific change was the kind
+most teams make by accident and most teams get wrong.&lt;/p&gt;
+&lt;p&gt;This is the standard shape of the bug and it is worth knowing precisely, because
+the difference between the safe and unsafe version is one word in a trigger
+name.&lt;/p&gt;
+&lt;p&gt;A workflow triggered by &lt;code&gt;pull_request&lt;/code&gt; runs with a read-only token and does not
+receive secrets. That is the reason it is safe, and it means untrusted code
+from a fork can never reach the privileged path. A workflow triggered by
+&lt;code&gt;pull_request_target&lt;/code&gt; runs in the context of the base repository, with a write
+token and access to secrets, while the code it checks out is still the
+contributor&#39;s. That is the reason it is dangerous, and the documentation for
+it contains a warning that predates the first real exploitation of the pattern.&lt;/p&gt;
+&lt;p&gt;You need &lt;code&gt;pull_request_target&lt;/code&gt; for legitimate things: commenting on a pull
+request, labelling it, and occasionally building a privileged artefact. The
+problem is not the trigger, it is the checkout. If the job checks out the head
+of the pull request and then runs anything from it, you have handed your
+production credentials to a stranger.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;The cache made it worse, and this surprised me.&lt;/strong&gt; Caching is the standard
+way to make a pipeline fast, and the standard implementation writes to a cache
+scope reachable from later runs, including runs of untrusted code. An attacker
+who can write into that cache does not need to execute anything in your
+privileged job. They poison the cache, the privileged job restores it, and the
+payload runs with your permissions in a context where nothing about the job
+looks unusual.&lt;/p&gt;
+&lt;p&gt;Read-only cache scopes for untrusted triggers close that. It costs some cache
+hit rate, which is the whole trade, and the trade is worth making on its own
+merely because the alternative is a supply chain compromise that reaches
+production.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;What we changed, in the order that mattered.&lt;/strong&gt; Untrusted triggers cannot
+access secrets, so the job that needed one was rebuilt to not need it. Cache
+scopes for untrusted runs are read-only. Third-party actions are pinned by
+digest, not by tag, because a tag is mutable and a compromised maintainer
+account is exactly how a supply chain gets into hundreds of repositories at
+once. Workflow permissions are declared minimal at the top of every file, so
+the default is read-only and a job that needs more has to say so visibly.&lt;/p&gt;
+&lt;p&gt;The one that took the longest was having a policy conversation about
+&lt;code&gt;pull_request_target&lt;/code&gt;, because every existing use was somebody&#39;s reasonable
+solution to a real problem three years ago. All of them needed rewriting and
+two of them needed deleting. That is the actual cost of this class of problem,
+and it is worth being honest about rather than presenting it as a one-line fix.&lt;/p&gt;
+&lt;p&gt;If you take one thing from this: a green pipeline is evidence that the checks
+you configured ran. It is not evidence that they could not have been
+circumvented. The TanStack postmortem documents a worm that moved from
+repository to production credentials in under twenty minutes, and none of the
+builds involved were red.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://github.blog/security/supply-chain-security/disrupting-supply-chain-attacks-on-npm-and-github-actions/&quot;&gt;Disrupting supply chain attacks on npm and GitHub Actions&lt;/a&gt; — GitHub&#39;s full catalogue of CI-side mitigations, and the best single reference here&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://tanstack.com/blog/npm-supply-chain-compromise-postmortem&quot;&gt;Postmortem: TanStack npm supply-chain compromise&lt;/a&gt; — the kill chain, from the maintainer&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://slsa.dev/blog/2026/05/mini-shai-hulud-what-slsa-can-and-cannot-do&quot;&gt;Where SLSA&#39;s boundaries fall&lt;/a&gt; — what provenance does and does not protect against&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://docs.github.com/en/actions/concepts/security/openid-connect&quot;&gt;GitHub Actions: OpenID Connect&lt;/a&gt; — replacing stored credentials with short-lived ones, which limits the damage when a token does leak&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>We Deleted a Dashboard and Incident Time Went Down</title>
+        <published>2026-03-02T00:00:00+00:00</published>
+        <updated>2026-03-02T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/we-deleted-a-dashboard-and-incident-time-went-down/"/>
+        <id>https://tecnoter.io/posts/we-deleted-a-dashboard-and-incident-time-went-down/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/we-deleted-a-dashboard-and-incident-time-went-down/">&lt;p&gt;Forty-one dashboards in one folder, inherited from a previous era, most of
+them built by people who had left. We deleted thirty of them. Mean time to
+diagnosis during incidents fell by about half, and nobody complained, which
+should tell you something about how the other eleven were being used.&lt;/p&gt;
+&lt;p&gt;A dashboard is a claim that somebody cares about a question. Forty-one
+questions means nobody knew which. During an incident, the first cost is not
+the dashboard, it is the thirty seconds spent deciding which of forty-one to
+open, and then the twenty seconds spent switching to a second one to
+corroborate, and by then you have burned a minute of the thing you most needed
+to preserve.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;What a useful dashboard has.&lt;/strong&gt; A question it answers, an owner, and a
+defined audience. Ours now state the question in the title. &quot;Is the checkout
+funnel healthy&quot; is a question. &quot;checkout-dashboard-v3-final&quot; is a filename.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;What alert fatigue actually costs.&lt;/strong&gt; It is not annoyance. It is that each
+false alert costs a small amount of attention, and attention spent on a false
+alert is attention not spent on the real one, and the real one is arriving at
+the same time as the eleven others. Over a quarter, the volume of alerts that
+were not actionable was high enough that people had stopped reading the
+channel, which means the channel is no longer a detection mechanism. It is
+only a notification mechanism, and those are much worse, because you find out
+from a customer.&lt;/p&gt;
+&lt;p&gt;The fix was not fewer alerts. It was alerts that correspond to something a
+person is going to do. A threshold breach on a metric nobody has a runbook for
+is not an alert, it is trivia with a push notification attached.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Burn rate changed the character of it.&lt;/strong&gt; Multiwindow multi-burn-rate
+alerting, from the SRE Workbook, alerts on how fast an error budget is being
+spent rather than on whether an objective is currently breached. The practical
+effect is that a service with 99.9 percent availability and a service with 99
+percent get treated correctly: the second one can burn its entire budget in an
+afternoon and that is an emergency, while the first one can be down for
+fifteen minutes without anybody waking up. Threshold alerts cannot express
+that. They can only tell you a number was crossed, and the number was chosen
+by somebody without knowing the error budget.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Dashboards as code, because hand-built ones rot.&lt;/strong&gt; Ours are provisioned from
+version control, which means the query behind a panel is reviewed, the panel
+can reference a metric that stopped existing, and deleting a service deletes
+its dashboards. None of that is about elegance. It is about the fact that
+hand-built dashboards outlive their metrics and then quietly mislead people
+during incidents, which is worse than having no dashboard.&lt;/p&gt;
+&lt;p&gt;The last change, and the one I would make first: every dashboard states when it
+was last reviewed. Not created, not modified, reviewed. A dashboard nobody has
+looked at in a year is a hypothesis about a system that has since changed, and
+it will confidently answer the wrong question.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://sre.google/workbook/alerting-on-slos/&quot;&gt;Alerting on SLOs&lt;/a&gt; — the multiwindow burn-rate approach, with PromQL&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://sre.google/workbook/implementing-slos/&quot;&gt;Implementing SLOs&lt;/a&gt; — defining the objective before the dashboard&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://prometheus.io/docs/prometheus/latest/configuration/recording_rules/&quot;&gt;Prometheus recording rules&lt;/a&gt; and &lt;a rel=&quot;external&quot; href=&quot;https://prometheus.io/docs/practices/rules/&quot;&gt;rules best practices&lt;/a&gt; — the precomputation behind a fast dashboard&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://grafana.com/docs/grafana/latest/administration/provisioning/&quot;&gt;Grafana provisioning&lt;/a&gt; — dashboards and data sources as code&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>Backpressure Is Where Good Queues Go to Die</title>
+        <published>2026-02-26T00:00:00+00:00</published>
+        <updated>2026-02-26T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/backpressure-is-where-good-queues-go-to-die/"/>
+        <id>https://tecnoter.io/posts/backpressure-is-where-good-queues-go-to-die/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/backpressure-is-where-good-queues-go-to-die/">&lt;p&gt;A consumer fell behind. Not by a lot, and not for long. It fell behind by
+enough that the lag alert fired, and then the system did the thing every
+system does when a consumer falls behind: it retried, more aggressively, with
+a shorter interval, which made the consumer slower still.&lt;/p&gt;
+&lt;p&gt;It is such a predictable failure that I have now watched it in three
+different systems, and it is worth writing down because the fix is never in
+the place people look.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Retries are not backpressure.&lt;/strong&gt; Backpressure is the producer slowing down
+because the consumer cannot keep up. Retries are the consumer trying harder
+against a resource it already does not have. The difference is whether the
+signal reaches the party that can actually relieve the pressure. A retry loop
+generates load against a system that is already saturated and reports nothing
+to the producer, who keeps producing at full rate because nothing told them
+otherwise.&lt;/p&gt;
+&lt;p&gt;Worse, retries usually multiply. If the consumer makes three attempts per
+message and the failure rate is high, the effective load on the failing
+dependency is three times the load of the work you actually need done. Under
+exactly the conditions where the system has least spare capacity.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;The queue is a lie about capacity.&lt;/strong&gt; An unbounded queue does not remove
+backpressure, it converts it into latency. Every message that arrives goes in.
+The work is not smaller, the consumer is not faster, and the only thing that
+changed is that the failure is now spread over time instead of concentrated at
+the front. A request that used to fail immediately now waits nineteen seconds
+and then fails, which is strictly worse: the same failure, more work, more
+memory, and no signal that anything went wrong.&lt;/p&gt;
+&lt;p&gt;The symptom that gives it away is memory. If a queue is growing, something is
+holding the messages, and in most systems that something is memory that
+started as available capacity. A backlog is a resource decision you did not
+make.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;What actually works.&lt;/strong&gt; Bounded queues, with a defined behaviour when full.
+Either the producer blocks, which is real backpressure, or the producer drops,
+which is a decision you have to make deliberately and tell people about. The
+sin is the default, which is usually to grow without limit.&lt;/p&gt;
+&lt;p&gt;Bounded retries with a real ceiling, and an exponential backoff that is wide
+enough that retries are not a second load source. If the ceiling is reached,
+the message goes to a dead-letter queue, and somebody is responsible for
+emptying it. A dead-letter queue with nobody looking at it is a delayed
+incident.&lt;/p&gt;
+&lt;p&gt;And a queue-depth alert that is about the rate of change rather than the
+absolute depth. Depth tells you the backlog is large. The derivative tells you
+whether it is getting worse, which is the one that decides whether you have
+time to do something about it.&lt;/p&gt;
+&lt;p&gt;A consumer that cannot keep up is not a scaling problem, it is a design
+question about which of the four things the producer is allowed to do: slow
+down, retry later, drop, or shed. All four are valid. What is not valid is
+letting the queue grow while the system quietly burns memory and the dashboards
+stay green.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://docs.confluent.io/kafka/design/delivery-semantics.html&quot;&gt;Message delivery semantics&lt;/a&gt; — what the guarantees actually cover&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://microservices.io/patterns/communication-style/idempotent-consumer.html&quot;&gt;Idempotent consumer&lt;/a&gt; — required before retries are safe&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://www.linkedin.com/blog/engineering/data-streaming-processing/unified-streaming-and-batch-pipelines-at-linkedin-reducing-proc&quot;&gt;Unified streaming and batch pipelines at LinkedIn&lt;/a&gt; — what happens at scale when the flow is not bounded&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://www.reactive-streams.org/&quot;&gt;Reactive Streams&lt;/a&gt; — the specification behind most modern backpressure implementations, and the clearest short statement of why a subscriber that cannot keep up must be allowed to say so&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>We Ran Out of Connection Pool, Not Database</title>
+        <published>2026-02-22T00:00:00+00:00</published>
+        <updated>2026-02-22T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/we-ran-out-of-connection-pool-not-database/"/>
+        <id>https://tecnoter.io/posts/we-ran-out-of-connection-pool-not-database/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/we-ran-out-of-connection-pool-not-database/">&lt;p&gt;For about a month, a service degraded under load and recovered when traffic
+dropped. No errors, no restarts, no deploys in the window. The database was
+fine, which we knew because we were looking at the database, and the
+application was fine in every way we could see from outside.&lt;/p&gt;
+&lt;p&gt;What we were looking at was the wrong layer. The application was fine because
+it had spent most of its requests waiting to be allowed to touch the
+database.&lt;/p&gt;
+&lt;p&gt;The number of database connections is bounded by the pool, and the pool is
+what enforces the limit the database can actually survive. The failure mode
+when that bound is wrong is not an error. It is a queue. Requests arrive, they
+wait for a connection, and the wait is invisible in the response because the
+client has its own generous timeout and eventually gets a response. Median
+latency looks acceptable because many requests do not queue at all. The tail
+is where all the damage is.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;What gave it away, eventually.&lt;/strong&gt; Client-side timing showed a gap between
+request arrival and the first line of application work, which meant the time
+was spent before the handler ran at all. Nothing in our instrumentation was
+covering that region, because everything we instrumented was inside the
+handler, and the handler had not been reached.&lt;/p&gt;
+&lt;p&gt;That is the general shape of this class of bug and it is worth stating
+plainly: the traces accounted for four hundred milliseconds of work inside a
+four second request, and the remaining three and a half seconds were a queue
+that did not exist in any trace, because a queue of this kind is time spent
+in the pool&#39;s acquisition path, before the code that would have recorded it.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;The actual cause was two numbers nobody owned.&lt;/strong&gt; The pool size and the
+database&#39;s connection limit were both derived, independently, from defaults,
+and the defaults had been correct at a scale that no longer existed. Under
+concurrency the pool was creating connections faster than they were returned,
+and the creation itself was the expensive part, because each one is a TCP
+handshake, a TLS negotiation if you have one, and an authentication round
+trip. We were paying connection setup cost on the hot path, and it got worse
+exactly when the system was busiest, which is the opposite of what any
+scaling story should do.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;The fix was three changes, in order of how much they mattered.&lt;/strong&gt; Instrument
+pool acquisition, not just the query, so the wait is visible. Set the pool
+size from measured behaviour, which is almost always smaller than people
+guess, because a larger pool moves the queue from the application to the
+database and does not remove it. And give the pool a time-to-live on
+connections, so the steady state is reuse rather than a churn of new
+handshakes.&lt;/p&gt;
+&lt;p&gt;The remaining lesson is about the read path. We had a report that ran a
+sequence of seven queries in one connection, and it held a connection for the
+duration, which is fine at low concurrency and catastrophic at high
+concurrency. Long transactions holding a pooled connection are how a
+transactional workload becomes a throughput problem with no error message
+anywhere.&lt;/p&gt;
+&lt;p&gt;If you take one thing from this: measure the wait before the work, not only
+the work. The queue is the system, and the queue is where the tail latency
+lives.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://www.postgresql.org/docs/current/&quot;&gt;PostgreSQL documentation&lt;/a&gt; — connection handling and the client library configuration&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/&quot;&gt;Managing resources for containers&lt;/a&gt; — if the service is bounded by cgroup limits rather than by the pool&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://sre.google/workbook/implementing-slos/&quot;&gt;Implementing SLOs&lt;/a&gt; — because a p99 with no explanation is an SLO with no error budget attached to it&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>The OOM Killer Chose Wrong, and That Was Predictable</title>
+        <published>2026-02-18T00:00:00+00:00</published>
+        <updated>2026-02-18T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/the-oom-killer-chose-wrong/"/>
+        <id>https://tecnoter.io/posts/the-oom-killer-chose-wrong/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/the-oom-killer-chose-wrong/">&lt;p&gt;A batch job started killing the API. Not the batch job, which was the one
+running out of memory, but the API, which was comfortably within its limit
+and had nothing to do with the problem. The OOM killer had made a decision,
+the decision was wrong, and the interesting part is that it was wrong in a
+completely predictable way.&lt;/p&gt;
+&lt;p&gt;The Linux OOM killer scores processes and kills the highest. The score is
+based on how much memory a process holds, with adjustments, and the practical
+effect is that a large process that has done nothing recently scores well and
+a busy small process that has been working hard for an hour scores poorly.&lt;/p&gt;
+&lt;p&gt;The API process was small and busy. The batch job was large and had allocated
+a great deal of memory over twenty minutes, most of which it was not currently
+touching. From the kernel&#39;s point of view the batch job was the better
+candidate, and it was right about memory and wrong about consequences.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;The modern answer is not to tune the OOM killer.&lt;/strong&gt; It is to stop the kernel
+having a global opinion, which is what cgroups are for. A cgroup gives a
+process group a memory limit and a memory pressure threshold, and the kernel
+kills inside that group rather than across the machine. A job that exceeds its
+own limit dies; it does not get to choose a victim outside itself.&lt;/p&gt;
+&lt;p&gt;The v2 hierarchy, which is the current default on every current distribution,
+also brings memory pressure information as a first-class signal rather than
+something reconstructed from the page cache. A cgroup knows what percentage of
+its limit is working set versus reclaimable, which is the difference between
+&quot;we are out of memory&quot; and &quot;we are about to be, and here is what to do&quot;. That
+information is what you alert on, because it is available before the kill
+happens rather than after.&lt;/p&gt;
+&lt;p&gt;The part most teams get wrong is the allocation shape. We were using memory
+limit and request interchangeably, which means the limit was the only number
+that mattered, and the limit was generous. Setting a limit that a process
+should never approach converts a memory leak from a machine-wide outage into
+one container restarting, which is the entire point of running containers in
+the first place.&lt;/p&gt;
+&lt;p&gt;There is also a QoS question underneath it. Kubernetes classifies pods by how
+their requests and limits are set, and that classification is what decides
+which pod is evicted first when the node runs out of memory. Get the requests
+right from measured usage and the eviction order matches your business
+importance. Guess them and the order is effectively random.&lt;/p&gt;
+&lt;p&gt;Three things I would check the next time something unusual gets killed,
+before reaching for any of the scoring tunables:&lt;/p&gt;
+&lt;p&gt;What was the cgroup limit, and how close was it. Not the node total.&lt;/p&gt;
+&lt;p&gt;What was the actual resident set, versus the virtual size, versus what the
+process had mapped and was not touching. These are three different numbers
+and the OOM killer&#39;s opinion is closer to the first than people expect.&lt;/p&gt;
+&lt;p&gt;And whether memory pressure information showed a climb before the kill. If
+it did, this was predictable, and the fix belongs in the limit rather than in
+the scoring.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://www.kernel.org/doc/html/latest/admin-guide/cgroup-v2.html&quot;&gt;Control Group v2&lt;/a&gt; — the authoritative document, by Tejun Heo, and long&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/&quot;&gt;Managing resources for containers&lt;/a&gt; — requests, limits, and what they mean&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://kubernetes.io/docs/concepts/workloads/pods/pod-qos/&quot;&gt;Pod Quality of Service classes&lt;/a&gt; — how the class is assigned and what it controls&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://man7.org/linux/man-pages/man8/systemd-oomd.service.8.html&quot;&gt;systemd-oomd&lt;/a&gt; — the user-space equivalent, for the case where cgroups are not available&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>Preemptive Multitasking in 64 Kilobytes</title>
+        <published>2026-02-12T00:00:00+00:00</published>
+        <updated>2026-02-12T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/preemptive-multitasking-in-64-kilobytes/"/>
+        <id>https://tecnoter.io/posts/preemptive-multitasking-in-64-kilobytes/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/preemptive-multitasking-in-64-kilobytes/">&lt;p&gt;The claim sounds impossible and it is not, but only just. What has actually
+been built is a preemptive multitasking graphical operating system for Z80
+machines, running on hardware from 1984, managing up to a megabyte of banked
+memory, with a microkernel and a windowed environment. It is called
+&lt;a rel=&quot;external&quot; href=&quot;http://symbos.de/&quot;&gt;SymbOS&lt;/a&gt;, and looking at how it is put together is the most
+useful thing I have read about kernel design in some time.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Three services and nothing else.&lt;/strong&gt; The kernel handles task management,
+memory management, and inter-process communication. That is the whole
+microkernel. Everything else, including networking, sound and printing, is a
+daemon that lives outside the core and is loaded when something needs it.&lt;/p&gt;
+&lt;p&gt;The result is that the kernel fits in an unexpanded 128 KB machine, which
+matters because the alternative was that a system requiring 128 KB of RAM was
+a system half the machines in the target market could not run.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Memory, in 256-byte blocks.&lt;/strong&gt; Dynamic allocation happens in 256-byte
+chunks, up to 1024 KB, reached by bank switching past the Z80&#39;s 64 KB address
+space. There is no memory protection, which is a deliberate choice and worth
+respecting: on hardware this constrained, protection is expensive and the
+benefit is small, since the failure mode it prevents is a program crashing
+itself.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;IPC through messages, not calls.&lt;/strong&gt; Processes talk by passing messages, both
+synchronous and asynchronous, rather than by calling into each other. This is
+the single most consequential decision in the design and it is what makes the
+rest tractable: with message passing, a process does not need to know where
+another process lives, which matters enormously when the whole address space
+can move under you.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Why a Z80 could do this at all.&lt;/strong&gt; The processor has properties that made a
+modern-style kernel possible, and they are not obvious until you look. The
+stack pointer is freely relocatable, which the 6502&#39;s is not, and the
+alternate register set can be swapped with a single four-T-state instruction,
+which is fast enough to make context switching cheap.&lt;/p&gt;
+&lt;p&gt;SymbOS mixes preemptive and cooperative multitasking: some tasks are
+interrupted after a time quantum, others yield voluntarily, and priority
+levels decide which runs when. The hybrid lets a foreground task stay
+responsive without making everything else a priority-zero busy loop.&lt;/p&gt;
+&lt;p&gt;The current release supports the Amstrad CPC, MSX2 and later, the Amstrad
+PCW, the Enterprise, and the ZX Spectrum Next. Boot requires 128 KB of RAM
+unexpanded.&lt;/p&gt;
+&lt;h2 id=&quot;the-other-three&quot;&gt;The other three&lt;/h2&gt;
+&lt;p&gt;&lt;strong&gt;FreeDOS&lt;/strong&gt; is the one that turned out to matter commercially. It started as a
+manifesto in 1994 proposing a public-domain DOS after Microsoft announced it
+was ending sales, and the kernel is an independent from-scratch
+implementation of the MS-DOS API written in C and assembly, released under the
+GPL. It has never been derived from Microsoft&#39;s source, which is the detail
+that matters: it is a reimplementation from documentation, like AROS, and like
+AROS it runs software that was never meant to run on it.&lt;/p&gt;
+&lt;p&gt;It is still shipping. There is a kernel release track that continues, test
+distributions every month, and it is used inside Dell, HP and Intel for BIOS
+and firmware update paths. A thirty-year-old clean-room DOS is somebody&#39;s
+supported dependency.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;KolibriOS&lt;/strong&gt; is the aesthetic opposite: an x86 system written almost entirely
+in FASM assembly, which boots in seconds and fits on a 1.44 MB floppy
+including a GUI, a web browser and multitasking. The assembly is the point,
+not nostalgia. It is a direct route to small, fast, and a claim you can
+verify by looking at the image size.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;AROS&lt;/strong&gt; takes the same approach as FreeDOS from the other direction: a
+reimplementation of the AmigaOS API, the way Wine is to Windows, rather than a
+machine emulator. Its own documentation is honest about the trade, and the
+trade is that AROS wants native applications and is faster for them, while an
+emulator wants binary compatibility including code that pokes hardware, and
+runs more software as a result.&lt;/p&gt;
+&lt;p&gt;There is now a middle path worth watching: a transparent m68k compatibility
+layer for AROS on x86 and ARM, which runs existing Amiga binaries by
+emulating the CPU and routing API calls to native implementations. Eight
+hundred and ten auto-generated thunks across seventeen libraries. That is
+Wine&#39;s trick, applied to an operating system most people assume is gone.&lt;/p&gt;
+&lt;h2 id=&quot;why-this-is-worth-reading&quot;&gt;Why this is worth reading&lt;/h2&gt;
+&lt;p&gt;A microkernel that fits in the memory of a 1984 machine, doing three jobs, and
+communicating by message passing, is a better description of what a
+microservice is than most things written about microservices. The
+constraints did not make the design worse. They made it legible.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;http://symbos.de/&quot;&gt;SymbOS&lt;/a&gt; and its &lt;a rel=&quot;external&quot; href=&quot;https://www.symbos.org/facts.htm&quot;&gt;technical facts&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://www.freedos.org/&quot;&gt;FreeDOS&lt;/a&gt; and the &lt;a rel=&quot;external&quot; href=&quot;https://github.com/FDOS/kernel&quot;&gt;kernel source&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;http://kolibrios.org/en/?p=Documentation&amp;amp;s&quot;&gt;KolibriOS documentation&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;http://www.aros.org/documentation/faq.html&quot;&gt;AROS FAQ&lt;/a&gt; — emulation versus reimplementation, in the project&#39;s own words&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>Recreating Hardware, and the Word Everyone Gets Wrong</title>
+        <published>2026-02-08T00:00:00+00:00</published>
+        <updated>2026-02-08T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/recreating-hardware-and-the-word-everyone-gets-wrong/"/>
+        <id>https://tecnoter.io/posts/recreating-hardware-and-the-word-everyone-gets-wrong/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/recreating-hardware-and-the-word-everyone-gets-wrong/">&lt;p&gt;Most FPGA retro hardware is described as emulation. It generally is not, and
+the distinction is not pedantic, because it determines what the thing can
+actually be used for.&lt;/p&gt;
+&lt;p&gt;The MiST project is the one that draws the line most carefully, and its
+&lt;a rel=&quot;external&quot; href=&quot;https://github.com/MiSTer-devel/Wiki_MiSTer/wiki/Why-FPGA&quot;&gt;own documentation&lt;/a&gt;
+is the best explanation of this I have read. It defines replication as FPGA
+code based on the actual circuitry of the original hardware, and emulation as
+anything using some other approximation. Then it says something that a lot of
+buyers of FPGA gear would rather not hear:&lt;/p&gt;
+&lt;blockquote&gt;
+&lt;p&gt;Currently, it&#39;s hard to find a core that can truly be called a replica.
+The most widely used CPU cores, the Z80 (T80) and MC68000 (TG68K), are pure
+functional emulations, not replications.&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;p&gt;So the parts people care about most are the ones that are reimplemented
+rather than recreated, which is worth knowing before you buy something
+described as cycle-accurate.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Why the FPGA is not just a faster emulator.&lt;/strong&gt; The reason is concurrency,
+not clock speed.&lt;/p&gt;
+&lt;p&gt;A software emulator runs sequentially, so it has to time-slice between chips
+that on real hardware run at the same time: the CPU, the video chip, the sound
+chip, and whatever arbitrates the memory bus. That interleaving is the
+expensive part, and it is where approximations creep in, because getting the
+interleaving exactly right is very difficult and the payoff is invisible
+until it is not.&lt;/p&gt;
+&lt;p&gt;An FPGA is an array of logic cells wired by a hardware description. Every
+subsystem exists simultaneously, the way it did originally, and the chip
+contention that the real machine had is reproduced because the hardware is
+actually contending. The demo the MiST wiki uses is an Amiga 600 running a
+polygon demo: it stutters under emulation on a Raspberry Pi whose CPU
+benchmarks are a hundred times faster than the original machine, and runs
+smoothly on the FPGA at a fraction of the clock rate.&lt;/p&gt;
+&lt;p&gt;That is the whole argument, and it generalises past retro hardware. When your
+workload is genuinely parallel, throwing sequential resources at it is the
+wrong shape of solution, and a faster processor is not a substitute for the
+concurrency the original design had for free.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;How the machine is actually put together.&lt;/strong&gt; MiSTer is a Terasic DE10-Nano
+board built around an Intel Cyclone V SoC, which packages an FPGA together
+with a dual-core ARM Cortex-A9 and a gigabyte of DDR3 that both can reach.
+The split is clean: Linux runs on the ARM side and handles housekeeping,
+files, USB, networking, and the on-screen display. The FPGA runs the target
+machine. The target machine&#39;s code is a Verilog or VHDL core, loaded as a
+.rbf file, which reconfigures the logic cells into the shape of the chips it
+is imitating.&lt;/p&gt;
+&lt;p&gt;The one detail I would not have guessed: most cores need an SDRAM add-on
+board. The DE10-Nano&#39;s own DDR3 is unsuitable for retro memory, because its
+latency is too high and the ARM side is using it.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;The other approach: keep the machine, add a processor.&lt;/strong&gt; The
+&lt;a rel=&quot;external&quot; href=&quot;https://wiki.specnext.com/index.php/Specifications&quot;&gt;ZX Spectrum Next&lt;/a&gt; does
+not reimplement a Z80. It implements a Z80N, an FPGA CPU that is
+Z80-compatible and runs four selectable speeds, in a Xilinx Artix-7. It
+supports the documented and undocumented opcodes, and it reproduces the
+contention and floating-bus behaviour of the original models, which is
+exactly the property that makes old software work.&lt;/p&gt;
+&lt;p&gt;The extension instructions are the elegant part. Every one is encoded as an
+&lt;code&gt;ED&lt;/code&gt; prefix followed by an otherwise-unused byte, so the additions cannot
+conflict with any real Z80 code. &lt;code&gt;MUL D,E&lt;/code&gt;, barrel shifts, &lt;code&gt;PUSH $nn&lt;/code&gt;,
+block copy variants. Software written for a 1982 machine runs unchanged, and
+the extensions sit in the space the original architecture left empty.&lt;/p&gt;
+&lt;p&gt;That is a genuinely good design, and it is the same instinct as the
+transactional outbox: do not break the thing that already works, find the gap,
+and use it.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://github.com/MiSTer-devel/Wiki_MiSTer/wiki/Why-FPGA&quot;&gt;MiSTer: Why FPGA&lt;/a&gt; — replication versus emulation, and the Amiga demonstration&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://github.com/MiSTer-devel/Wiki_MiSTer/wiki/How-to-start-with-MiSTer&quot;&gt;MiSTer: how to start&lt;/a&gt; — the DE10-Nano hardware and the ARM/FPGA split&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://wiki.specnext.com/index.php/Specifications&quot;&gt;ZX Spectrum Next specifications&lt;/a&gt; — the FPGA platform and machine layout&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://wiki.specnext.com/index.php/Extended_Z80_instruction_set&quot;&gt;The extended Z80 instruction set&lt;/a&gt; — every Z80N opcode and its T-state count&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://gitlab.com/SpectrumNext/ZX_Spectrum_Next_FPGA&quot;&gt;ZX Spectrum Next FPGA core&lt;/a&gt; — the open source implementation&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>Sixty-Four Kilobytes, and Every Abstraction That Hid It</title>
+        <published>2026-02-03T00:00:00+00:00</published>
+        <updated>2026-02-03T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/sixty-four-kilobytes-and-every-abstraction-that-hid-it/"/>
+        <id>https://tecnoter.io/posts/sixty-four-kilobytes-and-every-abstraction-that-hid-it/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/sixty-four-kilobytes-and-every-abstraction-that-hid-it/">&lt;p&gt;Both the Z80 and the 6502 had a sixteen-bit address bus, which means 64 KB,
+and essentially every interesting design decision in the 8-bit world is a
+consequence of that number. The first machine you build is a 32 KB one. The
+second one is 64 KB. The third machine is 128 KB, and it exists because the
+address bus is full, and the design problem has changed shape entirely.&lt;/p&gt;
+&lt;p&gt;The term for the workaround is bank switching, and it is worth understanding
+properly because it is a real memory model with real rules, not a trick.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;The Spectrum&#39;s version.&lt;/strong&gt; The Z80 can address 64 KB directly. The
+128K Spectrum had 128 KB, so the extra 80 KB became five pages of 16 KB
+mapped into the top of the address space, selected by writing to a port. The
+same mechanism paged the 16 KB BASIC ROM in and out at the bottom, which is
+why a Spectrum program can be sitting in RAM and still be running code that
+thinks it is in ROM.&lt;/p&gt;
+&lt;p&gt;The consequence for a programmer is not just &quot;there is more memory&quot;. It is
+that the memory is a resource you swap, and anything you point at may become
+invalid when you change the page. Code that holds a pointer across a bank
+switch is the 8-bit equivalent of a use-after-free, and it was a genuinely
+common bug.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;The C64&#39;s version, which is stranger.&lt;/strong&gt; The C64 uses the 6510, which is a
+6502 with extra I/O pins on the package, and those pins are wired directly to
+the memory map. You can reconfigure the address space by writing a byte to
+location $01.&lt;/p&gt;
+&lt;p&gt;Write the right value there and almost the whole 64 KB becomes RAM, with the
+system ROMs and the I/O area switched out. The same register swaps BASIC and
+the KERNAL together, because the machine is designed so the two are
+consistent. Memory under a ROM could always be written but not read back,
+which sounds like a bug and is actually the reason the machine feels fast: the
+KERNAL and the video chip both read RAM, and the design keeps them from
+contending for the bus.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;The CPC&#39;s version, and the cost of the design.&lt;/strong&gt; The Amstrad CPC ran a 4 MHz
+Z80A and delivered about 3.3 MHz of it, because the video hardware demanded
+the CPU wait on microsecond boundaries. Memory access is padded so the display
+does not snow. That is a bus contention tax of roughly a fifth of your
+processor, paid continuously, and it was the standard trade in home computers
+of that era.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Acorn&#39;s answer, which is the interesting one.&lt;/strong&gt; The BBC Micro specified a
+flat memory model where the CPU and the video could both touch RAM without
+contention, and Steve Furber pushed hard for DRAM fast enough to make it work
+at the time, which was genuinely hard and not available from anyone else. The
+BBC had asked for a Z80 running CP/M. Acorn delivered a 6502 with a
+proprietary OS instead, and added the Tube as a concession: an expansion
+interface for a second processor, so a Z80 could run CP/M alongside.&lt;/p&gt;
+&lt;p&gt;That is the shape of the decision. Acorn lost the specification and won the
+architecture.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Why I care about this professionally.&lt;/strong&gt; These machines have no memory
+protection, no scheduler, and no abstraction between you and the bus. Every
+abstraction we have added since has a name and a cost that somebody paid, and
+reading about these designs is a good corrective to the assumption that any of
+it came for free. The bank-switching bug is a use-after-free. The CPC&#39;s
+contention is a bad bus arbitration decision. The BBC&#39;s flat memory model is
+a NUMA problem solved early by refusing to have one.&lt;/p&gt;
+&lt;p&gt;None of it is nostalgia. It is the same set of trade-offs, in a machine small
+enough to hold in your head, which is exactly the property we keep claiming to
+want and rarely get back.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://en.wikipedia.org/wiki/Zilog_Z80&quot;&gt;Zilog Z80&lt;/a&gt; — the 16-bit address bus, and the alternate register set&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://en.wikipedia.org/wiki/MOS_Technology_6502&quot;&gt;MOS Technology 6502&lt;/a&gt; — the sparse register set and the zero page that compensated for it&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://en.wikipedia.org/wiki/MOS_Technology_6510&quot;&gt;MOS Technology 6510&lt;/a&gt; — the I/O pins wired to the memory map&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://en.wikipedia.org/wiki/Commodore_64&quot;&gt;Commodore 64&lt;/a&gt; — the memory map and the role of $01&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://en.wikipedia.org/wiki/Amstrad_CPC&quot;&gt;Amstrad CPC&lt;/a&gt; — the contention penalty and the 16 KB ROM blocks&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://en.wikipedia.org/wiki/BBC_Micro&quot;&gt;BBC Micro&lt;/a&gt; — the flat memory model and the Tube&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>Reading: Five Things Worth Reading</title>
+        <published>2026-01-29T00:00:00+00:00</published>
+        <updated>2026-01-29T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/reading-five-things-worth-reading/"/>
+        <id>https://tecnoter.io/posts/reading-five-things-worth-reading/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/reading-five-things-worth-reading/">&lt;p&gt;Short list, updated occasionally. Vendor posts are marked, because most of
+the writing in these areas comes from companies selling something.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Observability 1.0 versus 2.0&lt;/strong&gt; — Charity Majors on why three separate
+datasources is an architectural choice with a cost.
+&lt;a rel=&quot;external&quot; href=&quot;https://www.honeycomb.io/blog/one-key-difference-observability1dot0-2dot0&quot;&gt;Read it&lt;/a&gt;
+(vendor). Follow with
+&lt;a rel=&quot;external&quot; href=&quot;https://www.honeycomb.io/blog/cost-crisis-metrics-tooling-excerpt&quot;&gt;the cost crisis in metrics tooling&lt;/a&gt;,
+which puts real numbers on cardinality.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Alerting on SLOs&lt;/strong&gt; — the Google SRE Workbook chapter, with the actual
+PromQL for multiwindow burn-rate alerting and the low-traffic case that breaks
+the naive version. &lt;a rel=&quot;external&quot; href=&quot;https://sre.google/workbook/alerting-on-slos/&quot;&gt;Read it&lt;/a&gt;.
+Old, canonical, free.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;The TanStack postmortem&lt;/strong&gt; — a supply chain compromise, written by the person
+whose packages it was. The kill chain is the point:
+&lt;code&gt;pull_request_target&lt;/code&gt;, then cache poisoning, then OIDC token theft.
+&lt;a rel=&quot;external&quot; href=&quot;https://tanstack.com/blog/npm-supply-chain-compromise-postmortem&quot;&gt;Read it&lt;/a&gt;.
+Then SLSA&#39;s own analysis of
+&lt;a rel=&quot;external&quot; href=&quot;https://slsa.dev/blog/2026/05/mini-shai-hulud-what-slsa-can-and-cannot-do&quot;&gt;where its guarantees stop&lt;/a&gt;.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;The transactional outbox&lt;/strong&gt; — the pattern, framed as a compromise between two
+other designs rather than as the right answer. &lt;a rel=&quot;external&quot; href=&quot;https://microservices.io/patterns/data/transactional-outbox.html&quot;&gt;Read
+it&lt;/a&gt;.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;New 8-bit hardware&lt;/strong&gt; — for the constraint exercise. MEGA65 is a real
+computer built as a realisation of the Commodore C65 that never shipped.
+&lt;a rel=&quot;external&quot; href=&quot;https://mega65.org&quot;&gt;Read it&lt;/a&gt;. MiSTer is the open-source FPGA answer.
+&lt;a rel=&quot;external&quot; href=&quot;https://github.com/MiSTer-devel/Main_MiSTer&quot;&gt;Read it&lt;/a&gt;. The best technical
+writing around it is &lt;a rel=&quot;external&quot; href=&quot;https://www.leadedsolder.com/&quot;&gt;Leaded Solder&lt;/a&gt; and
+&lt;a rel=&quot;external&quot; href=&quot;https://www.pagetable.com/&quot;&gt;Pagetable&lt;/a&gt;.&lt;/p&gt;
+&lt;h2 id=&quot;if-you-only-read-one&quot;&gt;If you only read one&lt;/h2&gt;
+&lt;p&gt;The SRE Workbook chapter. It is free, it is short, and it is correct.&lt;/p&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>Reading: Retro Communities Worth Following</title>
+        <published>2026-01-27T00:00:00+00:00</published>
+        <updated>2026-01-27T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/reading-retro-communities-worth-following/"/>
+        <id>https://tecnoter.io/posts/reading-retro-communities-worth-following/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/reading-retro-communities-worth-following/">&lt;p&gt;A second roundup, this one about where the writing actually is. Retro
+computing has good documentation and mediocre news coverage, and knowing the
+difference saves a lot of time.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Serious technical work.&lt;/strong&gt; &lt;a rel=&quot;external&quot; href=&quot;https://www.pagetable.com/&quot;&gt;Pagetable.com&lt;/a&gt; does
+C64 and 128 hardware reverse engineering with disassembly and scanned
+original manuals, and it is close to the equivalent of reading a kernel
+source. &lt;a rel=&quot;external&quot; href=&quot;https://www.leadedsolder.com/&quot;&gt;Leaded Solder&lt;/a&gt; covers repair,
+restoration and bare-metal programming across Japanese and British machines.
+The &lt;a rel=&quot;external&quot; href=&quot;https://github.com/MiSTer-devel/Wiki_MiSTer/wiki&quot;&gt;MiSTer wiki&lt;/a&gt; is the
+best-written FPGA recreation documentation available, and its
+&lt;a rel=&quot;external&quot; href=&quot;https://github.com/MiSTer-devel/Wiki_MiSTer/wiki/Why-FPGA&quot;&gt;why FPGA&lt;/a&gt; page
+is a genuinely good explanation of the emulation versus replication
+distinction. &lt;a rel=&quot;external&quot; href=&quot;https://www.theretrohacker.com/&quot;&gt;The Retro Hacker&lt;/a&gt; is an FPGA
+MSX2 clone and a RISC-V console, which is the kind of thing that should be
+on an engineer&#39;s desk.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Forums with actual engineers in them.&lt;/strong&gt; &lt;a rel=&quot;external&quot; href=&quot;https://www.vogons.org/&quot;&gt;VOGONS&lt;/a&gt;
+for retro PC hardware and DOS, which is the most technically serious of the
+Anglo-American forums. &lt;a rel=&quot;external&quot; href=&quot;https://retrocomputingforum.com/&quot;&gt;Retro Computing Forum&lt;/a&gt;
+for minicomputers and micros. &lt;a rel=&quot;external&quot; href=&quot;https://forums.atari.org/&quot;&gt;Atari.org&lt;/a&gt; is still
+the definitive Atari resource. &lt;a rel=&quot;external&quot; href=&quot;https://www.msx.org/&quot;&gt;MSX&lt;/a&gt; is the central hub
+for MSX and has one of the better-maintained wikis in the hobby.
+&lt;a rel=&quot;external&quot; href=&quot;https://spectrumcomputing.co.uk/&quot;&gt;Spectrum Computing&lt;/a&gt; is powered by a
+database, which means its information is structured rather than threaded.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Long-running personal blogs, which are consistently better than the
+magazines.&lt;/strong&gt; &lt;a rel=&quot;external&quot; href=&quot;https://bytecellar.com/&quot;&gt;Byte Cellar&lt;/a&gt; has been writing about
+vintage computing for years and covers conferences properly.
+&lt;a rel=&quot;external&quot; href=&quot;https://www.vintagecomputing.com/&quot;&gt;Vintage Computing and Gaming&lt;/a&gt; is a
+blogazine with the same longevity. &lt;a rel=&quot;external&quot; href=&quot;https://www.bitsby8.com/&quot;&gt;Bits By 8&lt;/a&gt; does
+hardware deep dives. &lt;a rel=&quot;external&quot; href=&quot;https://www.theretrohacker.com/&quot;&gt;The Retro Hacker&lt;/a&gt; is
+an FPGA MSX2 clone and a RISC-V console, which is the kind of thing that
+should be on an engineer&#39;s desk.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Databases, if you want to know what exists.&lt;/strong&gt; &lt;a rel=&quot;external&quot; href=&quot;https://bitsavers.org/&quot;&gt;Bitsavers&lt;/a&gt;
+for documentation, close to two terabytes of manuals, schematics and
+software. &lt;a rel=&quot;external&quot; href=&quot;https://spectrumcomputing.co.uk/&quot;&gt;ZXDB&lt;/a&gt; via Spectrum Computing,
+which is the best-organised retro game database in existence.
+&lt;a rel=&quot;external&quot; href=&quot;https://gury.atari8.info/&quot;&gt;Gury&#39;s Atari 8-bit Forever&lt;/a&gt; is a similar
+effort for Atari.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Events, if you are near one.&lt;/strong&gt; &lt;a rel=&quot;external&quot; href=&quot;https://vcfed.org/&quot;&gt;VCF&lt;/a&gt; runs regional
+gatherings and is where the machines get switched on rather than discussed.
+&lt;a rel=&quot;external&quot; href=&quot;https://www.vintagecomputing.com/&quot;&gt;Vintage Computer Festival&lt;/a&gt; covers the
+same ground in blog form.&lt;/p&gt;
+&lt;h2 id=&quot;a-note-on-tone&quot;&gt;A note on tone&lt;/h2&gt;
+&lt;p&gt;The retro computing community is unusually good at documenting what it does,
+and unusually bad at hedging. People reverse engineer a chip for a year and
+write it up in full. That habit is worth something professionally, and it is
+in noticeable contrast to how much of the infrastructure industry publishes.&lt;/p&gt;
+&lt;p&gt;If you are looking for the anti-pattern to avoid, it is not in these
+communities. It is in vendor blogs about a category the vendor invented.&lt;/p&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>Reading: 8-Bit and 16-Bit Hardware Still Being Built</title>
+        <published>2026-01-25T00:00:00+00:00</published>
+        <updated>2026-01-25T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/reading-8-bit-and-16-bit-hardware/"/>
+        <id>https://tecnoter.io/posts/reading-8-bit-and-16-bit-hardware/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/reading-8-bit-and-16-bit-hardware/">&lt;p&gt;A link roundup, and a different kind of reading list. None of this is
+professional infrastructure advice, and I would not deploy any of it. It is
+here because the same engineering instincts apply to a machine with 64 KB of
+memory, and because the people building this stuff are doing careful,
+documented, verifiable work that is worth reading for its own sake.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;The FPGA recreations.&lt;/strong&gt; &lt;a rel=&quot;external&quot; href=&quot;https://www.specnext.com&quot;&gt;ZX Spectrum
+Next&lt;/a&gt; is the most ambitious: an FPGA
+implementation of a Z80 that stays compatible with the original while adding
+HDMI, WiFi and solid-state storage, and whose current issue adds licensed
+cores for the Sinclair QL and the Commodore 64. The interesting part is the
+compatibility constraint, which is the same problem as running a legacy
+workload and not breaking it.&lt;/p&gt;
+&lt;p&gt;&lt;a rel=&quot;external&quot; href=&quot;https://github.com/MiSTer-devel/Main_MiSTer&quot;&gt;MiSTer&lt;/a&gt; is the open-source
+answer, running dozens of machines on a Terasic DE10-Nano board. The
+&lt;a rel=&quot;external&quot; href=&quot;https://misterfpga.org&quot;&gt;community forum&lt;/a&gt; is where the real engineering
+happens, and it is very much alive.&lt;/p&gt;
+&lt;p&gt;&lt;a rel=&quot;external&quot; href=&quot;https://mega65.org&quot;&gt;MEGA65&lt;/a&gt; is a real computer, not an emulator: a
+twenty-first-century realisation of the Commodore C65 that never shipped,
+running roughly forty times faster than a C64 while staying compatible. Real
+video chip, real keyboard, dual SD slots. Paul Gardner-Stephen has been at
+this for well over a decade and the documentation is exemplary.&lt;/p&gt;
+&lt;p&gt;&lt;a rel=&quot;external&quot; href=&quot;https://www.analogue.co/pocket&quot;&gt;Analogue Pocket&lt;/a&gt; takes a different approach,
+using two FPGAs for hardware-accurate recreation rather than emulation, and
+plays original Game Boy cartridges. Expensive, and opinionated about what
+faithful means.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Open hardware, cheap, and genuinely instructive.&lt;/strong&gt; The
+&lt;a rel=&quot;external&quot; href=&quot;https://www.thebyteattic.com/p/agon.html&quot;&gt;Agon Light&lt;/a&gt; is an 8-bit machine
+and microcontroller in one, with an eZ80 and a BBC BASIC, at
+&lt;a rel=&quot;external&quot; href=&quot;https://www.olimex.com/Products/Retro-Computers/AgonLight2/open-source-hardware&quot;&gt;around fifty euros from Olimex&lt;/a&gt;.
+&lt;a rel=&quot;external&quot; href=&quot;https://www.olimex.com/Products/Retro-Computers/Neo6502/open-source-hardware&quot;&gt;Neo6502&lt;/a&gt;
+is a 6502 with an RP2040 coprocessor for thirty euros.
+&lt;a rel=&quot;external&quot; href=&quot;https://www.thebyteattic.com/p/cerberus-2100.html&quot;&gt;CERBERUS 2100&lt;/a&gt; has three
+CPUs and three CPLDs programmable down to individual gates, which is the one
+I would buy for teaching. And the
+&lt;a rel=&quot;external&quot; href=&quot;https://www.olimex.com/Products/Retro-Computers/ESP32-SBC-FabGL/open-source-hardware&quot;&gt;ESP32-SBC&lt;/a&gt;
+at fifteen euros adds VGA and a keyboard to any microcontroller, which is the
+cheapest possible entry into writing an OS.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Operating systems, which is where I would start.&lt;/strong&gt; &lt;a rel=&quot;external&quot; href=&quot;https://www.freedos.org/&quot;&gt;FreeDOS&lt;/a&gt;
+is maintained, tested monthly, and the closest thing to a supported 16-bit DOS.
+&lt;a rel=&quot;external&quot; href=&quot;http://www.aros.org/&quot;&gt;AROS&lt;/a&gt; is API-compatible with AmigaOS without
+emulating it, the way Wine is to Windows. &lt;a rel=&quot;external&quot; href=&quot;https://freemint.github.io/&quot;&gt;FreeMiNT&lt;/a&gt;
+is a multitasking kernel for the Atari ST.
+&lt;a rel=&quot;external&quot; href=&quot;http://symbos.de/&quot;&gt;SymbOS&lt;/a&gt; is a preemptive graphical OS for Z80 machines and
+now runs on the Spectrum Next. &lt;a rel=&quot;external&quot; href=&quot;https://kolibrios.org/en/&quot;&gt;KolibriOS&lt;/a&gt; is
+written in assembly, fits on a 1.44 MB floppy, and still ships a GUI, a
+browser and multitasking.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;The reading, if you want the actual engineering.&lt;/strong&gt; &lt;a rel=&quot;external&quot; href=&quot;https://www.leadedsolder.com/&quot;&gt;Leaded
+Solder&lt;/a&gt; is the best of these, covering
+hardware repair and bare-metal programming with real depth.
+&lt;a rel=&quot;external&quot; href=&quot;https://www.pagetable.com/&quot;&gt;Pagetable.com&lt;/a&gt; does C64 and 128 reverse
+engineering at a level that is genuinely difficult. &lt;a rel=&quot;external&quot; href=&quot;https://github.com/MiSTer-devel/Wiki_MiSTer/wiki&quot;&gt;The MiSTer
+wiki&lt;/a&gt; is where the FPGA
+architecture is explained properly, including the
+&lt;a rel=&quot;external&quot; href=&quot;https://github.com/MiSTer-devel/Wiki_MiSTer/wiki/Why-FPGA&quot;&gt;emulation versus replication&lt;/a&gt;
+distinction, which is the one that matters. &lt;a rel=&quot;external&quot; href=&quot;https://rc2014.co.uk/&quot;&gt;RC2014&lt;/a&gt; is
+a modular Z80 computer built from scratch with a monthly newsletter.&lt;/p&gt;
+&lt;p&gt;For reference material, &lt;a rel=&quot;external&quot; href=&quot;https://bitsavers.org/&quot;&gt;Bitsavers&lt;/a&gt; has the manuals
+and schematics for essentially everything, and
+&lt;a rel=&quot;external&quot; href=&quot;https://vcfed.org/&quot;&gt;Vintage Computer Federation&lt;/a&gt; runs the events where the
+hardware actually gets shown.&lt;/p&gt;
+&lt;h2 id=&quot;why-this-is-on-a-site-about-infrastructure&quot;&gt;Why this is on a site about infrastructure&lt;/h2&gt;
+&lt;p&gt;The constraints are what make it worth reading. Sixty-four kilobytes, no
+scheduler, no memory protection, and a bus you can count cycles on. Every
+abstraction we build on modern hardware has an equivalent here, expressed
+directly, and the design notes explain what it cost. The instinct that a
+system should be legible enough that you can hold it in your head is not
+modern, and reading about these machines is a good corrective for how much
+we assume it comes for free.&lt;/p&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>Reading: Kubernetes and GitOps, Mostly the Hard Parts</title>
+        <published>2026-01-22T00:00:00+00:00</published>
+        <updated>2026-01-22T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/reading-kubernetes-and-gitops/"/>
+        <id>https://tecnoter.io/posts/reading-kubernetes-and-gitops/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/reading-kubernetes-and-gitops/">&lt;p&gt;A link roundup. Kubernetes writing is enormous and mostly restates the API
+documentation. What is worth reading is the operational reality: what breaks,
+what the abstractions cost, and what platform teams learned the expensive
+way.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Start with semantics, not syntax.&lt;/strong&gt; The CNCF blog on
+&lt;a rel=&quot;external&quot; href=&quot;https://www.cncf.io/blog/2026/03/17/when-kubernetes-restarts-your-pod-and-when-it-doesnt/&quot;&gt;when Kubernetes restarts your pod, and when it doesn&#39;t&lt;/a&gt;.
+Pod lifecycle, ConfigMap behaviour, image updates, and in-place resize
+against a current release. Written by a maintainer, verified against the
+released version, and it answers the questions people actually get wrong.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;The disaster recovery piece is unusually good.&lt;/strong&gt; CNCF on
+&lt;a rel=&quot;external&quot; href=&quot;https://www.cncf.io/blog/2026/09/10/kubernetes-disaster-recovery-guidance-from-three-reproducible-failure-scenarios/&quot;&gt;Kubernetes disaster recovery from three reproducible failure
+scenarios&lt;/a&gt;.
+The important insight is the distinction between a backup that completed and
+a system that is actually recoverable, which are different claims, and the
+gap between declared state and stored state, which is the gap every GitOps
+deployment lives in. Three scenarios you can reproduce yourself.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;On policy, from a platform angle rather than a security one.&lt;/strong&gt; CNCF on
+&lt;a rel=&quot;external&quot; href=&quot;https://www.cncf.io/blog/2026/10/01/guardrails-not-gates-rethinking-policy-in-platform-teams/&quot;&gt;guardrails not gates&lt;/a&gt;,
+which reframes policy as a product the platform team owns, and a companion
+argument that
+&lt;a rel=&quot;external&quot; href=&quot;https://www.cncf.io/blog/2026/08/19/kyverno-is-a-platform-primitive-not-a-security-tool/&quot;&gt;Kyverno is a platform primitive, not a security
+tool&lt;/a&gt;.
+Both from a CNCF ambassador writing about adoption rather than enforcement,
+which is the more useful framing if you are trying to get teams to comply
+with something.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Multi-tenancy, concretely.&lt;/strong&gt; Engineers from Adobe on
+&lt;a rel=&quot;external&quot; href=&quot;https://www.cncf.io/blog/2026/09/09/whose-gpus-are-these-anyway-secure-self-service-metrics-for-multi-tenant-kubernetes/&quot;&gt;whose GPUs are these anyway&lt;/a&gt;,
+solving self-service metrics visibility without breaking tenant isolation.
+The routing pattern is reusable well beyond GPU workloads.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Where Argo is heading.&lt;/strong&gt; The ArgoCon chairs on
+&lt;a rel=&quot;external&quot; href=&quot;https://www.cncf.io/blog/2026/09/30/argocon-north-america-2026-what-to-expect-as-the-argo-community-looks-toward-cd-4.0/&quot;&gt;Argo CD 4.0 and the state of the project&lt;/a&gt;.
+Sixty thousand applications in production somewhere, which is the number
+that matters if you are deciding whether a project has survived contact with
+production at scale. It has.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Service mesh, with numbers.&lt;/strong&gt; Istio&#39;s own comparison of
+&lt;a rel=&quot;external&quot; href=&quot;https://istio.io/latest/blog/2024/ambient-vs-cilium/&quot;&gt;ambient mode against Cilium&lt;/a&gt;
+at a thousand nodes and fifty thousand pods. Istio benchmarking a competitor
+is worth reading for the methodology even when you distrust the conclusion.
+The &lt;a rel=&quot;external&quot; href=&quot;https://istio.io/latest/blog/2024/ambient-reaches-ga/&quot;&gt;ambient GA announcement&lt;/a&gt;
+covers the resource-overhead argument that started it, and
+&lt;a rel=&quot;external&quot; href=&quot;https://istio.io/latest/blog/2025/ambient-multicluster/&quot;&gt;multicluster ambient&lt;/a&gt;
+is honest about the power and complexity of cross-cluster.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;One feature worth knowing about.&lt;/strong&gt; Kubernetes 1.35 on
+&lt;a rel=&quot;external&quot; href=&quot;https://kubernetes.io/blog/2025/12/19/kubernetes-v1-35-in-place-pod-resize-ga/&quot;&gt;in-place pod resize reaching stable&lt;/a&gt;.
+Resizing a running pod without recreating it, which removes a class of
+disruption that the autoscaler had been working around for years.&lt;/p&gt;
+&lt;h2 id=&quot;what-i-would-actually-read-in-this-order&quot;&gt;What I would actually read in this order&lt;/h2&gt;
+&lt;p&gt;The pod lifecycle post, then the disaster recovery one, then whatever matches
+the problem you currently have. Everything else is reference material, and
+reference material is better read on demand than in advance.&lt;/p&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>Reading: Event-Driven Systems at Scale</title>
+        <published>2026-01-20T00:00:00+00:00</published>
+        <updated>2026-01-20T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/reading-event-driven-at-scale/"/>
+        <id>https://tecnoter.io/posts/reading-event-driven-at-scale/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/reading-event-driven-at-scale/">&lt;p&gt;A link roundup. Most writing on event-driven systems is either a pattern
+catalogue or a vendor case study. The useful material is the production
+write-ups, because they are the only ones that mention the parts that go
+wrong.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;The pattern, properly stated.&lt;/strong&gt; Chris Richardson on the
+&lt;a rel=&quot;external&quot; href=&quot;https://microservices.io/patterns/data/transactional-outbox.html&quot;&gt;transactional outbox&lt;/a&gt;,
+which frames it as a compromise between two other designs rather than
+presenting it as the right answer. Worth reading even if you are not building
+it, for how the trade-offs are described. Same author on the
+&lt;a rel=&quot;external&quot; href=&quot;https://microservices.io/patterns/communication-style/idempotent-consumer.html&quot;&gt;idemponent consumer&lt;/a&gt;
+and the &lt;a rel=&quot;external&quot; href=&quot;https://microservices.io/patterns/data/saga.html&quot;&gt;saga&lt;/a&gt;.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Foundational and older than it feels.&lt;/strong&gt; Martin Fowler on
+&lt;a rel=&quot;external&quot; href=&quot;https://martinfowler.com/eaaDev/EventSourcing.html&quot;&gt;event sourcing&lt;/a&gt;, from
+2005 and still the clearest statement of the idea. Fowler&#39;s pattern language
+is worth keeping open generally; the site has been stable for twenty years
+precisely because it does not chase trends.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Change data capture, done properly.&lt;/strong&gt; Shopify Engineering on
+&lt;a rel=&quot;external&quot; href=&quot;https://shopify.engineering/blogs/engineering/capturing-every-change-shopify-sharded-monolith&quot;&gt;capturing every change from a sharded monolith&lt;/a&gt;.
+Debezium, Kafka Connect, and schema evolution against four hundred terabytes
+of CDC across a hundred MySQL shards. The part I return to is how they
+handled schema evolution without coordinating a fleet of consumers, which is
+the problem everyone discovers late.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Streaming at extreme scale.&lt;/strong&gt; LinkedIn on
+&lt;a rel=&quot;external&quot; href=&quot;https://www.linkedin.com/blog/engineering/data-streaming-processing/revolutionizing-real-time-streaming-processing--4-trillion-event&quot;&gt;four trillion events a day with Apache Beam&lt;/a&gt;.
+Three thousand pipelines, and the useful detail is in the operational
+sections rather than the headline number. A companion piece on
+&lt;a rel=&quot;external&quot; href=&quot;https://www.linkedin.com/blog/engineering/data-streaming-processing/unified-streaming-and-batch-pipelines-at-linkedin-reducing-proc&quot;&gt;unifying streaming and batch&lt;/a&gt;
+claims a ninety-four percent reduction in processing time, and is the best
+published argument against running two separate pipeline stacks.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Honest retrospective.&lt;/strong&gt; LinkedIn on
+&lt;a rel=&quot;external&quot; href=&quot;https://www.linkedin.com/blog/engineering/data-science/lambda-to-lambda-less-architecture&quot;&gt;going from Lambda to Lambda-less&lt;/a&gt;.
+The name is unfortunate but the content is a candid account of the
+operational cost of maintaining both a batch and a streaming path for the same
+data. Short, and more persuasive than a framework argument.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Feature consistency at scale.&lt;/strong&gt; Uber on
+&lt;a rel=&quot;external&quot; href=&quot;https://www.uber.com/br/en/blog/taming-ml-firehose/&quot;&gt;taming the ML firehose&lt;/a&gt;,
+about the training-serving gap and using the stream itself to filter
+impressions so features are logged consistently. Eight million queries per
+second. Worth reading if you are running models in production, and skip it if
+you are not.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Kafka-compatible systems.&lt;/strong&gt; Redpanda&#39;s engineering blog on
+&lt;a rel=&quot;external&quot; href=&quot;https://redpanda.com/blog/kafka-log-compaction-bug-fix-streaming&quot;&gt;a log compaction bug in Apache Kafka&lt;/a&gt;,
+with a reproducible test case. This is a vendor demonstrating a competitor
+defect, so read it sceptically and check the test case yourself, but it is a
+reminder that protocol compatibility is not implementation equivalence. Their
+&lt;a rel=&quot;external&quot; href=&quot;https://docs.redpanda.com/streaming/current/develop/kafka-clients/&quot;&gt;Kafka client compatibility&lt;/a&gt; page
+lists the known exceptions, which is the more useful document.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Reference material.&lt;/strong&gt;
+&lt;a rel=&quot;external&quot; href=&quot;https://docs.confluent.io/platform/current/schema-registry/avro.html&quot;&gt;Schema registry and compatibility
+modes&lt;/a&gt;,
+for the practical rules on backward versus forward compatibility, and
+&lt;a rel=&quot;external&quot; href=&quot;https://www.confluent.io/blog/stream-processing-vs-batch-processing/&quot;&gt;stream versus batch&lt;/a&gt;
+as a primer if the distinction is still fuzzy.&lt;/p&gt;
+&lt;h2 id=&quot;what-i-would-actually-read-in-this-order&quot;&gt;What I would actually read in this order&lt;/h2&gt;
+&lt;p&gt;Fowler on event sourcing, then Richardson on the outbox, then Shopify on
+change data capture. The three pattern references are short. The case studies
+are long and worth it only once you know which problem you have.&lt;/p&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>Reading: Supply Chain Security, After the Attacks</title>
+        <published>2026-01-18T00:00:00+00:00</published>
+        <updated>2026-01-18T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/reading-supply-chain-after-the-attacks/"/>
+        <id>https://tecnoter.io/posts/reading-supply-chain-after-the-attacks/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/reading-supply-chain-after-the-attacks/">&lt;p&gt;A link roundup. This area changed substantially in the last couple of years
+because it stopped being theoretical. The best material is now postmortems,
+and postmortems are far more useful than guidance.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;The one to start with.&lt;/strong&gt; Tanner Linsley,
+&lt;a rel=&quot;external&quot; href=&quot;https://tanstack.com/blog/npm-supply-chain-compromise-postmortem&quot;&gt;Postmortem: TanStack npm supply-chain compromise&lt;/a&gt;.
+Forty-two monorepo packages, compromised, written by the person whose
+packages they were. The kill chain is the interesting part: a
+&lt;code&gt;pull_request_target&lt;/code&gt; abuse, then Actions cache poisoning, then OIDC token
+extraction from the runner, then a self-replicating worm exfiltrating cloud,
+Kubernetes, Vault, GitHub and SSH credentials. Detection took twenty minutes
+from compromise, which is the number I keep coming back to.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;The analysis that explains what SLSA does and does not cover.&lt;/strong&gt; Andrew
+McNamara on
+&lt;a rel=&quot;external&quot; href=&quot;https://slsa.dev/blog/2026/05/mini-shai-hulud-what-slsa-can-and-cannot-do&quot;&gt;Mini Shai-Hulud: where SLSA&#39;s boundaries fall&lt;/a&gt;.
+This is the post that made provenance feel less like a compliance exercise.
+It maps the same attack against the SLSA Build levels and is clear about
+where L2 stops and L3 begins, and why a signed artefact built by a compromised
+workflow is still a problem.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;The defensive catalogue.&lt;/strong&gt; GitHub Security Lab on
+&lt;a rel=&quot;external&quot; href=&quot;https://github.blog/security/supply-chain-security/disrupting-supply-chain-attacks-on-npm-and-github-actions/&quot;&gt;disrupting supply chain attacks on npm and GitHub Actions&lt;/a&gt;.
+Everything shipped in response over two years, in one place: read-only cache
+for untrusted triggers, safer &lt;code&gt;pull_request_target&lt;/code&gt; defaults, staged
+publishing, install scripts disabled by default, and a Dependabot cooldown.
+Dense and the most useful page on this list if you maintain a public package.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Also from GitHub.&lt;/strong&gt; &lt;a rel=&quot;external&quot; href=&quot;https://github.blog/security/supply-chain-security/our-plan-for-a-more-secure-npm-supply-chain/&quot;&gt;Our plan for a more secure npm supply
+chain&lt;/a&gt;,
+which is a roadmap rather than an explanation, and
+&lt;a rel=&quot;external&quot; href=&quot;https://github.blog/security/supply-chain-security/a-year-of-open-source-vulnerability-trends-cves-advisories-and-malware/&quot;&gt;a year of open source vulnerability
+trends&lt;/a&gt;
+for the data. The number worth noticing: malware advisories up sixty-nine
+percent year over year.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;On Sigstore specifically.&lt;/strong&gt; GitHub&#39;s
+&lt;a rel=&quot;external&quot; href=&quot;https://github.blog/2023-04-19-introducing-npm-package-provenance/&quot;&gt;announcing npm package provenance&lt;/a&gt;
+is the clearest end-to-end walkthrough of the OIDC to Fulcio to Rekor flow
+anywhere. Four years old and still the one to read.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;The complete implementation.&lt;/strong&gt; If you want to see every stage actually
+wired together rather than described,
+&lt;a rel=&quot;external&quot; href=&quot;https://slsa.dev/blog/2025/10/slsa-e2e-with-ampel&quot;&gt;SLSA end-to-end with AMPEL&lt;/a&gt;
+walks source attestations, builder image verification, SPDX SBOMs, OSV
+scanning with VEX, test result attestations, and end-user verification.
+Code-heavy, unglamorous, and closer to reality than any other document here.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Two older, still relevant.&lt;/strong&gt; Google&#39;s
+&lt;a rel=&quot;external&quot; href=&quot;https://slsa.dev/blog/2024/08/dep-confusion-and-typosquatting&quot;&gt;dependency confusion and typosquatting&lt;/a&gt;
+explains why build provenance fixes a class of attacks that signing alone
+does not, and GitHub on
+&lt;a rel=&quot;external&quot; href=&quot;https://github.blog/security/supply-chain-security/securing-the-open-source-supply-chain-the-essential-role-of-cves/&quot;&gt;SBOMs, SCA and the CVE ecosystem&lt;/a&gt;
+covers how the tools fit together.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Vendor, flagged.&lt;/strong&gt; Chainguard on
+&lt;a rel=&quot;external&quot; href=&quot;https://www.chainguard.dev/unchained/proven-not-promised-chainguard-containers-achieves-slsa-build-level-3&quot;&gt;achieving SLSA Build Level 3&lt;/a&gt;.
+Genuinely useful detail on what L3 isolation means, independently assessed,
+but the company sells the thing the assessment is about.&lt;/p&gt;
+&lt;h2 id=&quot;what-i-would-actually-read-in-this-order&quot;&gt;What I would actually read in this order&lt;/h2&gt;
+&lt;p&gt;The TanStack post first, because it is a first-person account and you will
+not forget it. Then the SLSA boundaries analysis with the attack map in front
+of you. Then GitHub&#39;s defensive catalogue if you own anything published.&lt;/p&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>Reading: Observability, Worth Your Time</title>
+        <published>2026-01-15T00:00:00+00:00</published>
+        <updated>2026-01-15T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/reading-observability-worth-your-time/"/>
+        <id>https://tecnoter.io/posts/reading-observability-worth-your-time/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/reading-observability-worth-your-time/">&lt;p&gt;A link roundup. One post per area, periodically, with a note on what each
+source is and where it is coming from, because half the observability
+blogosphere is vendors writing about their own products and it helps to know
+which is which before you spend an hour on it.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Start here, and it is not close.&lt;/strong&gt; Charity Majors,
+&lt;a rel=&quot;external&quot; href=&quot;https://www.honeycomb.io/blog/one-key-difference-observability1dot0-2dot0&quot;&gt;There Is Only One Key Difference Between Observability 1.0 and 2.0&lt;/a&gt;.
+The argument that three separate datasources is an architectural choice with
+a cost, not a neutral one, and that a single high-cardinality event stream
+changes what you can debug. It is a vendor writing about a vendor&#39;s
+preference, and the argument is still better than most of the alternatives.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;On cost, with real numbers.&lt;/strong&gt; The same author on
+&lt;a rel=&quot;external&quot; href=&quot;https://www.honeycomb.io/blog/cost-crisis-metrics-tooling-excerpt&quot;&gt;the cost crisis in metrics tooling&lt;/a&gt;,
+which walks a single HTTP latency metric up to sixty-three million series at
+moderate scale. This is the post that made the cardinality conversation
+mainstream, and it is worth reading before you argue about it again.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;On the sampling decision.&lt;/strong&gt; Grafana Labs on
+&lt;a rel=&quot;external&quot; href=&quot;https://grafana.com/blog/capture-high-value-traces-without-managing-a-pipeline-tail-sampling-with-adaptive-traces/&quot;&gt;tail sampling with Adaptive Traces&lt;/a&gt;,
+and Yuna Verheyden on
+&lt;a rel=&quot;external&quot; href=&quot;https://grafana.com/blog/how-volumetric-sampling-makes-the-most-of-your-trace-budget-in-grafana-cloud/&quot;&gt;volumetric sampling&lt;/a&gt;
+arguing that probabilistic sampling disproportionately discards
+low-volume services, which is usually where the interesting bug is. Both are
+Grafana marketing their own product. The underlying point about
+low-volume services is correct and worth stealing regardless of where you run
+your traces.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;On operating it at size.&lt;/strong&gt; &lt;a rel=&quot;external&quot; href=&quot;https://grafana.com/blog/how-to-scale-alloy-as-a-central-telemetry-gateway-capacity-planning-load-testing-and-production-lessons/&quot;&gt;Scaling Alloy as a central telemetry
+gateway&lt;/a&gt;
+has the most honest numbers I have seen published: seventeen million active
+series, a terabyte a day each of logs and traces, and a load testing
+methodology you could copy. Grafana Professional Services wrote it, which
+usually means it came from a paid engagement, and the detail is worth more
+than the neutrality.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;On instrumentation quality.&lt;/strong&gt; Grafana on
+&lt;a rel=&quot;external&quot; href=&quot;https://grafana.com/blog/how-to-measure-and-improve-instrumentation-quality-for-better-full-stack-observability/&quot;&gt;measuring and improving instrumentation quality&lt;/a&gt;,
+which scores services on things like emitting logs and setting a valid
+&lt;code&gt;service.name&lt;/code&gt;. Unglamorous and correct. Most of your traces are bad because
+the instrumentation is bad, and nothing tells you that until you measure it.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;The reference material.&lt;/strong&gt; &lt;a rel=&quot;external&quot; href=&quot;https://sre.google/workbook/alerting-on-slos/&quot;&gt;Alerting on SLOs&lt;/a&gt;
+from the Google SRE Workbook. Multiwindow multi-burn-rate alerting with the
+actual PromQL, including the low-traffic case that breaks the naive version.
+Old, canonical, and still the thing most people should be reading before they
+design an alerting scheme.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Vendor take, flagged.&lt;/strong&gt; &lt;a rel=&quot;external&quot; href=&quot;https://last9.io/blog/error-budget/&quot;&gt;Error budgets and burn rate&lt;/a&gt;
+from Last9. Competent and well-structured, with complete recording and
+alerting rules you can copy, but it is a product company explaining a concept
+the SRE book already covers. Read the book first.&lt;/p&gt;
+&lt;h2 id=&quot;what-i-would-actually-read-in-this-order&quot;&gt;What I would actually read in this order&lt;/h2&gt;
+&lt;p&gt;Charity Majors on observability 1.0 versus 2.0, the cost crisis post, then
+the SRE Workbook chapter. Everything else is detail on top of an argument you
+should already agree with by then.&lt;/p&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>GitOps for a Fleet You Do Not Own</title>
+        <published>2026-01-08T00:00:00+00:00</published>
+        <updated>2026-01-08T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/gitops-for-a-fleet-you-do-not-own/"/>
+        <id>https://tecnoter.io/posts/gitops-for-a-fleet-you-do-not-own/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/gitops-for-a-fleet-you-do-not-own/">&lt;p&gt;Everything I had learned about GitOps assumed one team and one cluster. The
+moment you have a platform team running an Argo CD instance that forty
+product teams sync to, the interesting questions are not about sync at all.
+They are about authority.&lt;/p&gt;
+&lt;p&gt;Who can create an Application is the entire security model. If product teams
+can point an Application at an arbitrary repository and path, you have given
+every one of them write access to every cluster, in a few clicks and entirely
+in good faith. Project-scoped RBAC on the Argo CD side is not a hardening
+measure, it is the thing that makes the tool safe to expose at all, and it has
+to be the default rather than something the platform team grants on request.&lt;/p&gt;
+&lt;p&gt;Repository structure becomes a trust boundary. The ApplicationSet walks a
+directory tree, so what sits in that tree is a policy decision. Ours is one
+repository per service, with a path per environment, and the platform repo
+holds only shared components. A team that can write to the root of a shared
+repository can change every workload, so the root is not writable by product
+teams and the CI that writes to it runs with different credentials.&lt;/p&gt;
+&lt;p&gt;Then there is the failure mode that took us longest to accept: the cluster
+drifts, Argo CD sees it, self-heal reverts it, and the team whose change was
+reverted has no idea that their work disappeared. Two teams, both acting
+reasonably. The reversion is correct and the surprise is total. We now treat
+a drift event as a communication event first, and a system event second.&lt;/p&gt;
+&lt;p&gt;And the one nobody warns you about: the platform team becomes the bottleneck
+for every application, every repository, every cluster registration. We had
+not planned for that, and the fix was not technical. It was a self-service
+path and a paved road, so the common case does not need us.&lt;/p&gt;
+&lt;p&gt;The general thing I would tell my past self: GitOps scales fine as a system.
+It scales surprisingly badly as an organisation, and the difference is almost
+entirely about who is allowed to do what, which is a policy you have to
+decide before you have the incident that makes you decide it.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://argo-cd.readthedocs.io/en/stable/user-guide/projects/&quot;&gt;Argo CD: projects and project-scoped RBAC&lt;/a&gt; — the thing that has to be the default, not a grant.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://argo-cd.readthedocs.io/en/stable/operator-manual/rbac/&quot;&gt;Argo CD: RBAC configuration&lt;/a&gt; — the global model, and how AppProject roles fit into it.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://kubernetes.io/docs/concepts/security/rbac-good-practices/&quot;&gt;Kubernetes RBAC good practices&lt;/a&gt; — the upstream least-privilege guidance this borrows from.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://www.cncf.io/reports/state-of-cloud-native-development-q1-2026/&quot;&gt;CNCF State of Cloud Native Development&lt;/a&gt; — the broader trend this organisational problem sits inside.&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>Seven Years of Notes From One Node</title>
+        <published>2026-01-06T00:00:00+00:00</published>
+        <updated>2026-01-06T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/seven-years-of-notes-from-one-node/"/>
+        <id>https://tecnoter.io/posts/seven-years-of-notes-from-one-node/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/seven-years-of-notes-from-one-node/">&lt;p&gt;An index, since the archive has grown past the point where anyone remembers
+what they wrote. Grouped by what they turned out to be about, which is not
+always what they claimed to be about at the time.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;On Unix and Linux, the foundation.&lt;/strong&gt; The systemd unit that deadlocked
+itself, and why the fix was to remove an ordering dependency rather than add
+one. The DNS lookup that took eleven seconds, and why every dashboard was
+green while it happened. &lt;a href=&quot;https://tecnoter.io/posts/seven-years-of-notes-from-one-node/posts/the-oom-killer-chose-wrong.md&quot;&gt;The OOM killer chose
+wrong&lt;/a&gt;, and why cgroups are the answer
+rather than a tunable. The text editor on the server, which is a rule about
+when automation is premature rather than a claim about editors.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;On making systems reproducible.&lt;/strong&gt; Drift as a symptom of bad tooling rather
+than bad discipline. Idempotence as a constraint you design under. Terraform
+state as the part of the story that lies. Rendering configuration as a build
+artefact, so the review is of the output and not the intent.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;On delivery.&lt;/strong&gt; The pipeline nobody skips, and the observation that a
+process people work around is a performance. A Dockerfile as a
+reproducibility problem rather than a packaging problem. &lt;a href=&quot;https://tecnoter.io/posts/seven-years-of-notes-from-one-node/posts/the-build-was-green-and-the-pipeline-was-lying.md&quot;&gt;The build was green
+and the pipeline was
+lying&lt;/a&gt;, which is the
+&lt;code&gt;pull_request_target&lt;/code&gt; and cache poisoning story. Signing what you build, and
+the year of SBOMs nobody read before it became a gate.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;On observing systems.&lt;/strong&gt; A bill that grew four hundred percent from one
+label. Cardinality as a cross product, not a column. &lt;a href=&quot;https://tecnoter.io/posts/seven-years-of-notes-from-one-node/posts/we-ran-out-of-connection-pool-not-database.md&quot;&gt;We ran out of connection
+pool&lt;/a&gt;, not database.
+&lt;a href=&quot;https://tecnoter.io/posts/seven-years-of-notes-from-one-node/posts/we-deleted-a-dashboard-and-incident-time-went-down.md&quot;&gt;We deleted a dashboard and incident time went
+down&lt;/a&gt;. Sampling
+as the real design decision in tracing, and the one slow request whose missing
+three seconds were a pool. Logs as a cost model, split by value rather than
+thinned by retention.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;On event-driven systems.&lt;/strong&gt; The outbox, and why the obvious fix couples
+everything. Exactly-once, and what the guarantee does not cover. &lt;a href=&quot;https://tecnoter.io/posts/seven-years-of-notes-from-one-node/posts/backpressure-is-where-good-queues-go-to-die.md&quot;&gt;Backpressure
+is where good queues go to
+die&lt;/a&gt;, and why retries
+are not it. Capacity planning from data you already have, and the alert on
+the forecast being worth more than the forecast.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;On the work itself.&lt;/strong&gt; Thirty years, and mostly what survived: knowing what
+to be suspicious of. A model reading our failed pipelines for three months,
+and the task it turned out to be good at being summarising rather than
+diagnosing.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;On the machine.&lt;/strong&gt; Node 1, seven years on, with the observation that the
+interesting property of a well-built machine is how little of it anybody
+thinks about.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;On small machines.&lt;/strong&gt; &lt;a href=&quot;https://tecnoter.io/posts/seven-years-of-notes-from-one-node/posts/sixty-four-kilobytes-and-every-abstraction-that-hid-it.md&quot;&gt;Sixty-four kilobytes&lt;/a&gt;,
+and every abstraction that hid it. &lt;a href=&quot;https://tecnoter.io/posts/seven-years-of-notes-from-one-node/posts/recreating-hardware-and-the-word-everyone-gets-wrong.md&quot;&gt;Recreating
+hardware&lt;/a&gt;, and
+the word everyone gets wrong. &lt;a href=&quot;https://tecnoter.io/posts/seven-years-of-notes-from-one-node/posts/preemptive-multitasking-in-64-kilobytes.md&quot;&gt;Preemptive multitasking in 64
+kilobytes&lt;/a&gt;.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Reading lists.&lt;/strong&gt; Periodically, one post per area, with a note on where each
+source comes from: &lt;a href=&quot;https://tecnoter.io/posts/seven-years-of-notes-from-one-node/posts/reading-five-things-worth-reading.md&quot;&gt;five things worth
+reading&lt;/a&gt; is the current short
+list, with the longer roundups behind it on
+&lt;a href=&quot;https://tecnoter.io/posts/seven-years-of-notes-from-one-node/posts/reading-observability-worth-your-time.md&quot;&gt;observability&lt;/a&gt;,
+&lt;a href=&quot;https://tecnoter.io/posts/seven-years-of-notes-from-one-node/posts/reading-supply-chain-after-the-attacks.md&quot;&gt;supply chain&lt;/a&gt;,
+&lt;a href=&quot;https://tecnoter.io/posts/seven-years-of-notes-from-one-node/posts/reading-event-driven-at-scale.md&quot;&gt;event-driven&lt;/a&gt;, and
+&lt;a href=&quot;https://tecnoter.io/posts/seven-years-of-notes-from-one-node/posts/reading-kubernetes-and-gitops.md&quot;&gt;Kubernetes&lt;/a&gt;.&lt;/p&gt;
+</content>
         
     </entry>
     <entry xml:lang="en">
@@ -35,30 +1198,1078 @@
         <id>https://tecnoter.io/posts/node-architecture/</id>
         
         <content type="html" xml:base="https://tecnoter.io/posts/node-architecture/">&lt;h3 id=&quot;system-specifications&quot;&gt;System Specifications&lt;/h3&gt;
-&lt;p&gt;The tecnoter Node 1 cluster represents the pinnacle of simulated retro-computing. Built on a foundation of quartz-stable oscillators and manual beam deflection circuits, it provides unparalleled reliability.&lt;/p&gt;
+&lt;p&gt;Node 1 is the first machine on the network and the one everything else
+talks through. It is deliberately small: a single-purpose host that does
+nothing but carry sessions, so that the services behind it can be restarted,
+replaced, or lost without taking the network with them.&lt;/p&gt;
 &lt;h4 id=&quot;components&quot;&gt;Components:&lt;/h4&gt;
 &lt;ul&gt;
-&lt;li&gt;&lt;strong&gt;Relay Array&lt;/strong&gt;: 1024 vacuum-sealed electromagnetic switches.&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;Storage&lt;/strong&gt;: 50PB of mirrored holographic tape drives.&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;Cooling&lt;/strong&gt;: Liquid nitrogen sub-mersion system (Active).&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Relay array&lt;/strong&gt;: 1024 vacuum-sealed electromagnetic switches, driven in
+parallel and monitored per switch.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Storage&lt;/strong&gt;: mirrored holographic tape, 50 PB raw, rebuilt nightly from
+upstream.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Cooling&lt;/strong&gt;: liquid nitrogen sub-mersion, active and monitored. Loss of
+coolant is a page, not an alert.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Power&lt;/strong&gt;: dual feed with automatic transfer. The last unplanned outage on
+this node was a scheduled one.&lt;/li&gt;
 &lt;/ul&gt;
-&lt;p&gt;This node serves as the primary gateway for all tecnoter relay communications.&lt;/p&gt;
+&lt;p&gt;Node 1 terminates connections and forwards them. It holds no state that
+cannot be reconstructed, and it is expected to be boring — which is the
+highest compliment available for a machine with this job.&lt;/p&gt;
 </content>
         
     </entry>
     <entry xml:lang="en">
-        <title>test</title>
-        <published>2026-01-03T00:00:00+00:00</published>
-        <updated>2026-01-03T00:00:00+00:00</updated>
+        <title>Capacity Planning From the Data You Already Have</title>
+        <published>2025-09-23T00:00:00+00:00</published>
+        <updated>2025-09-23T00:00:00+00:00</updated>
         
         <author>
           <name>Unknown</name>
         </author>
         
-        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/test/"/>
-        <id>https://tecnoter.io/posts/test/</id>
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/capacity-planning-from-the-data-you-already-have/"/>
+        <id>https://tecnoter.io/posts/capacity-planning-from-the-data-you-already-have/</id>
         
-        <content type="html" xml:base="https://tecnoter.io/posts/test/"></content>
+        <content type="html" xml:base="https://tecnoter.io/posts/capacity-planning-from-the-data-you-already-have/">&lt;p&gt;We were adding nodes reactively, which is a perfectly reasonable strategy
+until the month you need to add eleven of them and procurement takes six
+weeks. That month is when I learned to do this properly.&lt;/p&gt;
+&lt;p&gt;The naive version is a linear extrapolation of last week&#39;s average, and it is
+useless for two reasons. The interesting signals have seasonality, including a
+weekly cycle that will convince you a system is growing when it is actually
+the Tuesday peak. And averages are the wrong statistic, because the thing
+that breaks is not the mean, it is the tail.&lt;/p&gt;
+&lt;p&gt;So the work split into two parts, and the second was the valuable one.&lt;/p&gt;
+&lt;p&gt;Forecasting volume is mostly straightforward once you use a seasonal model
+and forecast the whole cycle rather than the point. Predicting resource
+consumption per unit of volume turned out to be the harder problem, because
+it was not stable: the same throughput cost meaningfully more CPU in March
+than in January, and finding the reason (a query plan regression, shipped in
+a release, unnoticed) was worth more than the forecast.&lt;/p&gt;
+&lt;p&gt;The genuinely useful part was asking what the limit actually is. Not
+&quot;average CPU is 40 percent&quot; but: at what concurrency does the tail latency
+breach the objective, and how far in front of that point are we? That is a
+load test result, a saturation curve, and a slope, not a monitoring
+dashboard. Saturation is where the curve stops being linear, and everything
+after it is a latency cliff rather than a gradual degradation.&lt;/p&gt;
+&lt;p&gt;What we keep now is small. A forecast on ingest and storage with a stated
+confidence interval. A saturation figure per service from a scheduled load
+test rather than from a live estimate. And an alert when actual usage
+diverges from forecast, which is the one that matters, because it catches the
+regression above before the node runs out.&lt;/p&gt;
+&lt;p&gt;The forecast is the easy part and it is also the part everybody does. The
+alert on the forecast is what turns planning into something that survives
+contact with a busy quarter.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/&quot;&gt;Managing resources for containers&lt;/a&gt; — requests and limits, which is where a saturation estimate becomes a scheduling decision.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://kubernetes.io/docs/concepts/workloads/pods/pod-qos/&quot;&gt;Quality of Service (QoS) classes&lt;/a&gt; — why the wrong QoS class means eviction decides which of your services dies.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://www.cncf.io/reports/the-cncf-annual-cloud-native-survey/&quot;&gt;CNCF: the Infrastructure of AI&#39;s Future&lt;/a&gt; — current data on where platform work is going, and why capacity planning keeps moving.&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>Signing What You Build, and Then Checking It</title>
+        <published>2025-08-06T00:00:00+00:00</published>
+        <updated>2025-08-06T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/signing-what-you-build-and-then-checking-it/"/>
+        <id>https://tecnoter.io/posts/signing-what-you-build-and-then-checking-it/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/signing-what-you-build-and-then-checking-it/">&lt;p&gt;We generated SBOMs for about a year before we did anything with them. The
+files were generated, stored, referenced in a policy document, and read by
+nobody. I am fairly sure we produced a false sense of accomplishment.&lt;/p&gt;
+&lt;p&gt;Generation is the easy part. An SBOM is a list, and a list does not do
+anything on its own. It becomes useful only at the moment somebody asks a
+question: are we running anything with this CVE, and if so where.&lt;/p&gt;
+&lt;p&gt;The version that works is a gate rather than a report. A vulnerability with
+a published fix and a high score arrives, and instead of arguing about
+prioritisation in a meeting you ask the cluster. What is running, and is it
+exploitable here.&lt;/p&gt;
+&lt;p&gt;Two things made it real for us. The admission controller that refuses an
+unsigned image, because verification that is advisory is verification that
+gets skipped under time pressure. And a scheduled job that reads the
+inventory and produces a list of the actual affected images, because a
+remediation list nobody has to compile gets acted on.&lt;/p&gt;
+&lt;p&gt;The signing itself is the easy half, thanks to keyless signing taking the
+key custody problem away. Sign at build, sign in CI, not on a laptop. The
+attestation matters as much as the signature, because the thing you need to
+verify is not merely that the artefact is intact, it is that this artefact
+came from this repository at this commit via this workflow. Otherwise a valid
+signature on an artefact built by an attacker is still a valid signature.&lt;/p&gt;
+&lt;p&gt;The part where teams get stuck is the legacy images. Half our estate was
+built before any of this existed and cannot be rebuilt quickly. We did not
+solve it. We got the new path correct, stopped the sprawl, and accepted that
+some old things are not going to be signed this year, with the list kept
+visible rather than the exception quietly granted.&lt;/p&gt;
+&lt;p&gt;Compliance framing is a poor motivator here. The honest motivation is that
+the first serious compromise of your build pipeline will be supply chain
+shaped, and the difference between finding it and not finding it is a signed,
+verifiable, queryable inventory.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://docs.sigstore.dev/&quot;&gt;Sigstore documentation&lt;/a&gt; — cosign, Fulcio, and Rekor. Keyless signing is what removes key custody from the problem.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://slsa.dev/spec/latest/levels&quot;&gt;SLSA build levels&lt;/a&gt; and &lt;a rel=&quot;external&quot; href=&quot;https://slsa.dev/spec/latest/provenance&quot;&gt;provenance&lt;/a&gt; — what an attestation has to contain to be worth verifying.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://kubernetes.io/docs/concepts/cluster-administration/admission-webhooks-good-practices/&quot;&gt;Admission webhook best practices&lt;/a&gt; — the Kubernetes side of enforcing it rather than advising it.&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>What a Thirty-Year Career Is Actually Good For</title>
+        <published>2025-05-14T00:00:00+00:00</published>
+        <updated>2025-05-14T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/what-a-thirty-year-career-is-actually-good-for/"/>
+        <id>https://tecnoter.io/posts/what-a-thirty-year-career-is-actually-good-for/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/what-a-thirty-year-career-is-actually-good-for/">&lt;p&gt;People ask what the point of a long career is, on the reasonable grounds that
+everything I recommend was documented before they were born.&lt;/p&gt;
+&lt;p&gt;It is not knowledge retention. Almost nothing specific has survived. The
+vendors I started with are gone or acquired. Several languages I was expert
+in are now museum pieces. One filesystem I was very good at is genuinely
+obsolete and I am not going to name it.&lt;/p&gt;
+&lt;p&gt;What survived is a shape of mind, and it is mostly about knowing what to be
+suspicious of.&lt;/p&gt;
+&lt;p&gt;I know which parts of a system are load-bearing and which are decoration,
+and that is a judgement rather than a fact. On a system nobody has touched in
+two years, the strange and elaborate thing near the middle of the file is
+load-bearing and the tidy thing at the top is decoration, and it is
+amazingly hard for a new person to see that.&lt;/p&gt;
+&lt;p&gt;I have watched a field of best practices arrive, get adopted everywhere,
+and get partly reversed a decade later, and I recognised the shape of it
+early enough to notice the current one doing the same thing. Not because I
+knew better. Because I had seen the previous version fail, and the previous
+version had seemed unassailable.&lt;/p&gt;
+&lt;p&gt;I know the failure modes that are not in the runbook. The things that only
+happen on a Friday, or only after an upgrade, or only on the one host in the
+rack nobody has touched. That knowledge dies with the people who have it,
+which is an argument for writing it down that I only started taking
+seriously about fifteen years ago.&lt;/p&gt;
+&lt;p&gt;And I have made every mistake that is worth making once. Not cheaply, and
+not without consequences, but the number of times you can be wrong in a
+career is smaller than people think, and I have spent most of mine.&lt;/p&gt;
+&lt;p&gt;The part nobody asks about: it also makes me slower, and I think that is
+usually correct. When something is new, I do not reach for it first. I wait
+until I understand why the thing it replaces was built the way it was,
+because that is where the actual information is and it is rarely in the
+announcement.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://www.linuxfoundation.org/&quot;&gt;Linux Foundation&lt;/a&gt; and &lt;a rel=&quot;external&quot; href=&quot;https://www.cncf.io/&quot;&gt;CNCF&lt;/a&gt; — the institutional side of a field that has organised itself in the open for well over a decade now.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://www.cncf.io/reports/the-cncf-annual-cloud-native-survey/&quot;&gt;CNCF: the Infrastructure of AI&#39;s Future&lt;/a&gt; — a useful counterexample to the &quot;new thing, no prior art&quot; instinct. The prior art is extensive and it is all published.&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>I Let a Model Read Our Pipeline Failures for Three Months</title>
+        <published>2025-02-19T00:00:00+00:00</published>
+        <updated>2025-02-19T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/i-let-a-model-read-our-pipeline-failures/"/>
+        <id>https://tecnoter.io/posts/i-let-a-model-read-our-pipeline-failures/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/i-let-a-model-read-our-pipeline-failures/">&lt;p&gt;For three months, every failed build had a model-written summary at the top
+of it. I kept track of how often it was read, whether it was right, and
+whether it changed what anybody did.&lt;/p&gt;
+&lt;p&gt;The result changed how I think about this, so I will give the numbers first
+and the conclusions after, because the conclusions are the opposite of what I
+expected.&lt;/p&gt;
+&lt;p&gt;About seventy percent of failures are not subtle. A compilation error, a
+failed assertion, a lint violation, a missing secret. For those, the summary
+was accurate and occasionally saved real time, mostly by pointing at the
+right file faster than scrolling would have.&lt;/p&gt;
+&lt;p&gt;The other thirty percent is where it went wrong, and it went wrong in a
+specific way. When the failure was subtle, the model produced a confident,
+plausible, wrong explanation. Not a hedge, not &quot;this might be related to&quot; —
+a clear statement, with a file and a line number, that was simply false.&lt;/p&gt;
+&lt;p&gt;Nobody was misled by the false thirty percent. That surprised me at first
+and then I understood why: engineers who know the codebase do not trust a
+generated explanation they cannot verify, and they verify it by looking. The
+summary was never the source of the mistake. It was a thing to check, like a
+colleague&#39;s guess, and colleagues&#39; guesses get checked.&lt;/p&gt;
+&lt;p&gt;So the useful part was not the diagnosis. It was the summarising. Compressing
+four hundred lines of test output into two lines, marking which of the
+eleven tests failed, and giving the failing assertion rather than the whole
+stack, was mechanical and it was reliable. That is the kind of task I now
+think this is genuinely good at: bounded, verifiable, and tedious.&lt;/p&gt;
+&lt;p&gt;The thing I would not build from this is the automatic fix. It looked
+attractive and the failure mode is bad, because a plausible patch to a subtle
+failure is more expensive than the failure. Every one of those needs a
+reviewer who understands the code deeply enough to reject it, and that
+reviewer is the bottleneck the automation was supposed to remove.&lt;/p&gt;
+&lt;p&gt;Where I landed: summarising, in the pipeline, for humans, with the raw output
+one click away. It is a real saving, it has no failure mode I cannot see
+from the outside, and it does not require trusting anything.&lt;/p&gt;
+&lt;p&gt;The baseline matters more than the capability. Before adding any of this I
+measured how long people actually spent on failed builds, and the number was
+lower than I assumed, which is the only reason I am still running it.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://www.cncf.io/reports/the-cncf-annual-cloud-native-survey/&quot;&gt;CNCF: the Infrastructure of AI&#39;s Future&lt;/a&gt; — the current adoption data on AI in platform work, which is worth reading next to the numbers above.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://www.sysdig.com/2026-cloud-native-security-and-usage-report&quot;&gt;Sysdig: Cloud-Native Security and Usage Report&lt;/a&gt; — the other annual report I would put next to it, from the security side.&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>Node 1, Seven Years On</title>
+        <published>2024-09-08T00:00:00+00:00</published>
+        <updated>2024-09-08T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/node-1-seven-years-on/"/>
+        <id>https://tecnoter.io/posts/node-1-seven-years-on/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/node-1-seven-years-on/">&lt;p&gt;An update to the architecture overview, seven years on. The machine described
+in the original post is still in service, which is worth explaining, because
+nothing about it is remarkable except that nobody has had to think about it.&lt;/p&gt;
+&lt;p&gt;The relay array is the same. The storage is the same, rebuilt nightly, and it
+has failed twice, both times detected by the rebuild check rather than by a
+human noticing. The cooling has been replaced once, on a schedule, which is
+the only kind of replacement worth having.&lt;/p&gt;
+&lt;p&gt;What changed is everything above it. The gateway terminates connections and
+forwards them, and that is still the whole job. The workloads behind it have
+been rebuilt, migrated, and replaced several times over, and none of those
+changes required touching the node. It holds no state that cannot be
+reconstructed.&lt;/p&gt;
+&lt;p&gt;I have come to think that the interesting property of a well-built machine is
+not its performance or its age but how little of it anybody thinks about. The
+measure of the systems work is how much of the complexity ended up somewhere
+that can be thrown away, and how much stayed here where it cannot.&lt;/p&gt;
+&lt;p&gt;Node 1 is the reason the rest of the estate can be disposable. That is what
+it is for, and it is not exciting, which is exactly the compliment I would
+give it.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://argoproj.github.io/argo-rollouts/&quot;&gt;Argo Rollouts&lt;/a&gt; and &lt;a rel=&quot;external&quot; href=&quot;https://argo-workflows.readthedocs.io/en/latest/&quot;&gt;Argo Workflows&lt;/a&gt; — the two things the workloads behind it have been progressively re-platformed onto, and which made replacement cheap.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/&quot;&gt;Backing up an etcd cluster&lt;/a&gt; — the reason the newer fleet can be disposable and this machine is not.&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>Log Aggregation Is a Cost Model, Not a Storage Problem</title>
+        <published>2024-06-17T00:00:00+00:00</published>
+        <updated>2024-06-17T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/log-aggregation-is-a-cost-model/"/>
+        <id>https://tecnoter.io/posts/log-aggregation-is-a-cost-model/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/log-aggregation-is-a-cost-model/">&lt;p&gt;The instinct when logs get expensive is to lower retention. It is the wrong
+first move and I have watched teams do it twice.&lt;/p&gt;
+&lt;p&gt;Retention is a blunt instrument. It throws away everything, including the
+incident you are currently debugging and the slow drift that led up to it. The
+bill falls and the capability falls with it, silently, and nobody notices
+until the one time they needed the old logs.&lt;/p&gt;
+&lt;p&gt;Logs are not one thing. They are several things with completely different
+economics, and treating them uniformly is what makes the bill frightening.&lt;/p&gt;
+&lt;p&gt;Debug logs from a request are high volume, low value, and worthless a week
+later. They want aggressive retention and aggressive sampling, because the
+question they answer is almost always &quot;what happened to this one request&quot;,
+and that question arrives while the request is recent.&lt;/p&gt;
+&lt;p&gt;Application logs about business state, a balance changed, a permission
+denied, a record created, are low volume, high value, and worth keeping for
+years. They are frequently the only evidence that an incorrect thing
+happened, and they are usually a fraction of the total.&lt;/p&gt;
+&lt;p&gt;Access logs sit in between, and are the ones most likely to be retained by
+default out of habit rather than need.&lt;/p&gt;
+&lt;p&gt;Once you split them, the bill usually stops being a problem. Debug retention
+goes to days, business state to the full retention window, and the total
+drops by more than anyone expected, because the volume was never evenly
+distributed across value.&lt;/p&gt;
+&lt;p&gt;The second thing that mattered for us: log volume correlates with something
+interesting, and if you sample the high-volume debug logs by trace ID you
+keep a representative subset of every trace rather than a random third of the
+system. Sampling by trace is the unit that makes the sample useful.&lt;/p&gt;
+&lt;p&gt;The general point: you cannot tune what you have not classified. The first
+question is not how much to keep, it is which of these logs have ever
+answered a question for you.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://grafana.com/docs/loki/latest/get-started/labels/bp-labels/&quot;&gt;Loki: label design best practices&lt;/a&gt; — static versus dynamic labels, and why label values have to stay bounded.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://grafana.com/docs/loki/latest/query/bp-query/&quot;&gt;Loki: query best practices&lt;/a&gt; — narrowing before parsing, and when a query should be a recording rule instead.&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>Exactly-Once Costs Something, and the Bill Arrives Later</title>
+        <published>2024-04-11T00:00:00+00:00</published>
+        <updated>2024-04-11T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/exactly-once-costs-something/"/>
+        <id>https://tecnoter.io/posts/exactly-once-costs-something/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/exactly-once-costs-something/">&lt;p&gt;Exactly-once delivery is a phrase I have come to distrust, not because the
+idea is wrong but because the phrase hides where the cost went.&lt;/p&gt;
+&lt;p&gt;What is actually available, and the distinctions matter:&lt;/p&gt;
+&lt;p&gt;At-most-once is fast and lossy. Publish and move on. A dropped event is
+permanent and you will find out from a customer.&lt;/p&gt;
+&lt;p&gt;At-least-once is the sane default. Retries on failure, and accept that the
+consumer must handle duplicates. This is what a transactional outbox gives
+you, and in my experience it is the right answer for the large majority of
+systems.&lt;/p&gt;
+&lt;p&gt;Effectively-once, in the Kafka sense, means the read and the write are
+atomic with respect to the changelog. It is genuinely useful and it is
+genuinely expensive: the transactional machinery has to be carried through
+the producer, the broker, and the consumer, and it limits what you can do
+inside the transaction. You cannot call an external API in one.&lt;/p&gt;
+&lt;p&gt;The trap is that people adopt effectively-once and then still write
+non-idempotent consumers, because the read-modify-write now looks atomic and
+it is only atomic with respect to Kafka. Two services writing to the same
+database row in separate transactions are exactly-once and still lose an
+update, because the transaction boundary you chose is not the one where the
+conflict happens.&lt;/p&gt;
+&lt;p&gt;So the cost is not only performance. It is a false guarantee that is more
+expensive than the honest weaker one, because it stops people writing the
+idempotency that was doing the work.&lt;/p&gt;
+&lt;p&gt;What I settled on. Design every consumer to be idempotent as a matter of
+course, because duplicates will happen for reasons that have nothing to do
+with delivery semantics: at-least-once retry, a consumer group rebalance, an
+operator redeploying mid-processing, a manual replay. Then use exactly-once
+where it genuinely simplifies a specific problem, and know precisely which
+boundary it covers.&lt;/p&gt;
+&lt;p&gt;Idempotency is not a workaround for a delivery guarantee. It is the property
+that makes every other guarantee survivable.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://docs.confluent.io/kafka/design/delivery-semantics.html&quot;&gt;Message Delivery Semantics&lt;/a&gt; — the official description of the three guarantees and exactly what each does and does not cover.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://microservices.io/patterns/communication-style/idempotent-consumer.html&quot;&gt;Idempotent Consumer&lt;/a&gt; — the property that makes duplicates survivable.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://kafka.apache.org/documentation/&quot;&gt;Apache Kafka documentation&lt;/a&gt; — current version and configuration reference.&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>Argo CD and the Drift You Stopped Noticing</title>
+        <published>2024-01-23T00:00:00+00:00</published>
+        <updated>2024-01-23T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/argo-cd-and-the-drift-you-stopped-noticing/"/>
+        <id>https://tecnoter.io/posts/argo-cd-and-the-drift-you-stopped-noticing/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/argo-cd-and-the-drift-you-stopped-noticing/">&lt;p&gt;The argument for GitOps is usually about audit and about rollback, and both
+are real. The benefit I did not expect was subtler: it changed what
+&quot;production&quot; means to the people working on it.&lt;/p&gt;
+&lt;p&gt;Before Argo CD, the running system was a place. It was where things were, it
+had a history you could not read, and the way you found out what had happened
+was to ask the person who deployed it or to read somebody&#39;s terminal history.
+The repository was documentation. After Argo CD, the running system is a
+rendering of a file, and the file is the thing with the history. That sounds
+like a small semantic change and it was not.&lt;/p&gt;
+&lt;p&gt;The failure I care about is not the cluster that drifts. Argo CD is
+extremely good at the mechanical part of that, and self-heal catches it
+within seconds. The failure is a repository that is wrong. Argo CD will
+reconcile the cluster to a bad decision with perfect faithfulness and at high
+speed, which is exactly what you want from a tool and exactly what you do not
+want from a system nobody is reading.&lt;/p&gt;
+&lt;p&gt;Which makes review the load-bearing part. The diff in the pull request is the
+entire meaningful check. If it is not being read, you have replaced silent
+manual changes with silent declarative changes, which is not an improvement
+in trust, only in repeatability.&lt;/p&gt;
+&lt;p&gt;The configuration that changed our behaviour:&lt;/p&gt;
+&lt;p&gt;Sync windows and waves, so a multi-service change does not land everywhere at
+once and take the cluster down with it.&lt;/p&gt;
+&lt;p&gt;Health checks that mean something. Argo CD will consider an application
+healthy because the pods are running, which is not the same as working. The
+checks that matter are the ones written by the team that owns the service.&lt;/p&gt;
+&lt;p&gt;ApplicationSets with project-scoped RBAC, so a team can only sync what it
+owns. Without this the tool becomes a very efficient way for one team to
+change another team&#39;s production.&lt;/p&gt;
+&lt;p&gt;And a drift alert that reaches a human. Self-heal is right for a
+transient thing. A configuration that keeps being reverted is a decision
+somebody is making outside the system, and that is worth knowing about
+rather than resolving automatically.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://argo-cd.readthedocs.io/en/stable/user-guide/projects/&quot;&gt;Argo CD: projects and project-scoped RBAC&lt;/a&gt; — the trust boundary this post is mostly about.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://argo-cd.readthedocs.io/en/stable/user-guide/sync-waves/&quot;&gt;Argo CD: sync waves&lt;/a&gt; — ordering multi-service changes so they do not land all at once.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/&quot;&gt;Argo CD: ApplicationSet&lt;/a&gt; — the generators, and why a directory tree is a policy decision.&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>Anomaly Detection That Nobody Watches</title>
+        <published>2023-09-12T00:00:00+00:00</published>
+        <updated>2023-09-12T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/anomaly-detection-that-nobody-watches/"/>
+        <id>https://tecnoter.io/posts/anomaly-detection-that-nobody-watches/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/anomaly-detection-that-nobody-watches/">&lt;p&gt;We had anomaly detection on six signals, a dashboard showing the score for
+each, and nobody looking at any of them. It was not a failure of discipline.
+It was a failure of design, and it took a while to see that.&lt;/p&gt;
+&lt;p&gt;The model was fine. The alerts were not. We had thresholded the anomaly score
+at the level that produced a manageable number of notifications, and the
+result was a stream of medium-confidence anomalies on signals that were
+genuinely normal. Everybody learned, correctly, that the system was noise.
+The silence that followed was not laziness. It was the rational response to
+a system that had lied often enough.&lt;/p&gt;
+&lt;p&gt;The thing I got wrong, and the thing I would tell my past self: the false
+positive rate is not a threshold you pick once and live with. It is a
+property of the signal, and it varies enormously between them. Request rate
+on a service with a weekly cycle needs a seasonal baseline. Latency on a
+service that is genuinely noisy should probably not be anomaly-detected at
+all, and the honest answer for that signal is a fixed objective threshold or
+nothing.&lt;/p&gt;
+&lt;p&gt;What worked, roughly:&lt;/p&gt;
+&lt;p&gt;Separate detection from notification. A dashboard that shows the score,
+without an alert attached, lets you tune without training people to ignore
+it. We ran that way for two months per signal before enabling anything.&lt;/p&gt;
+&lt;p&gt;Only alert on scores you have measured. Not a percentile chosen by feel. We
+replayed historical incidents and asked, for this signal, at this threshold,
+how many false alerts would this have produced in a month. If the answer was
+twenty, the threshold was wrong, or the signal was.&lt;/p&gt;
+&lt;p&gt;Alert on the thing a human acts on. A score with no associated symptom is
+context, not a page.&lt;/p&gt;
+&lt;p&gt;The general shape: an anomaly detector that alerts more than a person can
+check has not replaced monitoring. It has added a second system to trust, and
+doubled the number of things that can be wrong while you are trying to work
+out what is.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/&quot;&gt;Prometheus alerting rules&lt;/a&gt; — for the baseline the detector has to beat, expressed in a form a human also reads.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://prometheus.io/docs/prometheus/latest/configuration/recording_rules/&quot;&gt;Prometheus recording rules&lt;/a&gt; — precomputing the seasonal baselines rather than recomputing them per query.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://prometheus.io/docs/practices/rules/&quot;&gt;Prometheus: rules best practices&lt;/a&gt; — naming and aggregation conventions worth following before the rules pile up.&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>Sampling Is the Whole Design Decision in Tracing</title>
+        <published>2023-06-27T00:00:00+00:00</published>
+        <updated>2023-06-27T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/sampling-is-the-whole-design-decision-in-tracing/"/>
+        <id>https://tecnoter.io/posts/sampling-is-the-whole-design-decision-in-tracing/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/sampling-is-the-whole-design-decision-in-tracing/">&lt;p&gt;Every distributed tracing setup I have worked on has the same architecture
+diagram, and in a good number of them the diagram is roughly accurate and
+the tracing is still useless. The variable is almost never the collector or
+the storage. It is the sampling decision, made once, early, by someone who
+had not yet had a bad afternoon with a production system.&lt;/p&gt;
+&lt;p&gt;Head sampling, where the decision is made at the start of a trace, is cheap
+and simple and it has a failure mode that only shows up when you need it. If
+you sample at one percent and the interesting traces are the slow, rare
+errors, you will have thrown away ninety-nine percent of them. You will have
+kept a beautiful, complete, uniformly sampled picture of the requests that
+were already fine.&lt;/p&gt;
+&lt;p&gt;The alternative is tail sampling, where the collector holds traces in memory
+and decides at the end. Now you can keep every error, every trace above some
+latency, and a low-rate sample of everything else. The trade is memory and
+complexity: the collector is now stateful, you have to size it for the
+in-flight volume, and a collector restart loses whatever it was holding.&lt;/p&gt;
+&lt;p&gt;For a system at meaningful volume I now think of it as a hard requirement
+rather than a refinement. Errors are rare by definition. If you sample before
+you know the outcome, you are sampling away the only thing you kept the
+tracing for.&lt;/p&gt;
+&lt;p&gt;Three things that caught me out.&lt;/p&gt;
+&lt;p&gt;Sampling has to be consistent across the trace. If the probability is decided
+per-span you get fragments, and a fragmented trace is worse than no trace
+because it looks like evidence.&lt;/p&gt;
+&lt;p&gt;The sampling configuration is a cost decision and should be reviewed like
+one. &quot;One percent of requests&quot; means something very different before and
+after traffic tripled.&lt;/p&gt;
+&lt;p&gt;And a sampling rate that nobody has revisited is a rate chosen by somebody who
+has since left. Put it in the same place as your retention policy, and check
+it when the bill moves.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://grafana.com/docs/tempo/latest/set-up-for-tracing/instrument-send/set-up-collector/tail-sampling/&quot;&gt;Tail sampling with the Grafana Collector&lt;/a&gt; — the pipeline, the decision periods, and the memory trade.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://opentelemetry.io/docs/concepts/sampling/&quot;&gt;OpenTelemetry: sampling&lt;/a&gt; — head versus tail, and the SDK-level configuration that decides it.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://www.cncf.io/projects/opentelemetry/&quot;&gt;CNCF: OpenTelemetry&lt;/a&gt; — the project page, and a useful source of case studies from people running this at volume.&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>A Dockerfile Is a Build Reproducibility Problem</title>
+        <published>2023-04-18T00:00:00+00:00</published>
+        <updated>2023-04-18T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/a-dockerfile-is-a-build-reproducibility-problem/"/>
+        <id>https://tecnoter.io/posts/a-dockerfile-is-a-build-reproducibility-problem/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/a-dockerfile-is-a-build-reproducibility-problem/">&lt;p&gt;I built the same image twice, from the same Dockerfile, in the same week, and
+got different digests. The tag was the same, the build was the same, the
+machine was the same. The dependency resolution was not the same, because
+the thing the Dockerfile said was &quot;latest&quot;.&lt;/p&gt;
+&lt;p&gt;This is not exotic. A Dockerfile that says &quot;install these packages&quot; is a
+statement of intent, not a specification. It resolves differently depending
+on the day, the mirror, and the phase of the moon. Everything after that
+line is downstream of a decision you did not make.&lt;/p&gt;
+&lt;p&gt;I do not think the answer is to pin everything to the extreme. In practice a
+useful Dockerfile has three levels of pinning and you choose deliberately per
+level. The base image is pinned by digest, because that is the foundation and
+it is cheap. Application dependencies are locked by a lockfile that is
+committed, because that is what your tests ran against. Operating system
+packages are versioned loosely, because pinning every one of them produces a
+patch backlog you will not do, and a slightly stale system package is a
+smaller risk than a system that cannot be patched at all.&lt;/p&gt;
+&lt;p&gt;The real value of pinning the base image is not the security. It is that when
+something breaks eight months later, you can go back and build the thing that
+was actually running. Reproducibility is a debugging feature first. Security
+is downstream of being able to reconstruct what you had.&lt;/p&gt;
+&lt;p&gt;The other thing that changed: we build once and promote. The artefact that
+passes testing is the artefact that deploys, by digest, and it moves through
+environments without being rebuilt. We learned this the expensive way, with
+a staging artefact that was not the production artefact, which is a sentence
+no one should have to write in a post-incident review.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://slsa.dev/spec/latest/levels&quot;&gt;SLSA build levels&lt;/a&gt; — what it means for a build to be reproducible, and how the levels are defined.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://docs.sigstore.dev/&quot;&gt;Sigstore documentation&lt;/a&gt; — signing the artefact by digest once reproducibility makes the digest meaningful.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://developer.hashicorp.com/packer/docs&quot;&gt;Packer documentation&lt;/a&gt; — the same reasoning applied to machine images.&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>The Outbox Pattern, and Why the Obvious Fix Is Wrong</title>
+        <published>2023-01-24T00:00:00+00:00</published>
+        <updated>2023-01-24T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/the-outbox-pattern-and-why-the-obvious-fix-is-wrong/"/>
+        <id>https://tecnoter.io/posts/the-outbox-pattern-and-why-the-obvious-fix-is-wrong/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/the-outbox-pattern-and-why-the-obvious-fix-is-wrong/">&lt;p&gt;The bug was an order that existed in the database and never existed anywhere
+else. The customer was charged, the confirmation email went out, and the
+fulfilment system never heard about it. It happened roughly once in four
+thousand orders, which is exactly the worst possible rate: rare enough that
+nobody reproduced it by reading the code, frequent enough to be a real cost.&lt;/p&gt;
+&lt;p&gt;The cause was the oldest one in distributed systems. We wrote to the
+database, then published to the broker. Two systems, no transaction between
+them, and a window where the process could die. Every so often it did.&lt;/p&gt;
+&lt;p&gt;The fix everybody reaches for is a distributed transaction, and I want to be
+clear that I think it is almost always the wrong answer. It couples the
+liveness of your order system to the liveness of your broker, it requires
+every participant to speak a protocol they were not designed for, and it
+turns a recoverable failure into a stuck one. You have made the two systems
+more dependent in order to make them more consistent, which is the opposite
+of what you were asked for.&lt;/p&gt;
+&lt;p&gt;The outbox is smaller and, in my experience, better. Instead of publishing
+after the write, write the event into a table in the same database, in the
+same transaction. Now the order and the intent to publish it either both
+exist or neither does. A separate process reads the outbox, publishes to the
+broker, and marks rows as sent. If it dies mid-publish, it republishes. The
+consumer must therefore be idempotent, which it should have been anyway.&lt;/p&gt;
+&lt;p&gt;The properties to be honest about. Delivery is at-least-once, not
+exactly-once, and pretending otherwise is the usual source of duplicate
+orders. There is a lag between the write and the publish, usually
+milliseconds, occasionally longer under load. And the outbox table grows,
+so it needs an archival policy or it becomes the largest table in your
+schema.&lt;/p&gt;
+&lt;p&gt;You trade a distributed transaction for a table, a poller, and an idempotent
+consumer. I have never regretted that trade.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://microservices.io/patterns/data/transactional-outbox.html&quot;&gt;Transactional Outbox&lt;/a&gt; — the canonical description of the pattern, including the alternatives it is a compromise between.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://microservices.io/patterns/communication-style/idempotent-consumer.html&quot;&gt;Idempotent Consumer&lt;/a&gt; — the consumer half, which is not optional.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://microservices.io/patterns/data/saga.html&quot;&gt;Saga&lt;/a&gt; — what to do when the outbox is not enough and steps genuinely need compensating.&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>The Observability Bill That Grew 400 Percent</title>
+        <published>2022-11-02T00:00:00+00:00</published>
+        <updated>2022-11-02T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/the-observability-bill-that-grew-400-percent/"/>
+        <id>https://tecnoter.io/posts/the-observability-bill-that-grew-400-percent/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/the-observability-bill-that-grew-400-percent/">&lt;p&gt;The bill went from four thousand a month to just over sixteen, and nothing
+in the system had changed. No new services, no more traffic, no migration. The
+same application, doing the same work, producing four times the bill.&lt;/p&gt;
+&lt;p&gt;The cause was a single line added to a metrics helper: the user ID. One
+label. It was added because someone needed to filter by user, it took one
+line, and it created roughly twelve million time series.&lt;/p&gt;
+&lt;p&gt;Nothing broke. That is the detail worth sitting with. The system was fine.
+The dashboard was fine. The alerts worked. And we were paying for a data
+model that could not answer a question anybody had, at a cardinality that
+would eventually take the system down rather than simply costing money.&lt;/p&gt;
+&lt;p&gt;We found it the slow way, which is the way most people find it. A monthly
+cost review showed a trend, someone asked why, and then someone ran a query
+grouping series count by metric name. The answer was one metric with a
+user_id label and 94 percent of the total series count.&lt;/p&gt;
+&lt;p&gt;Three things changed.&lt;/p&gt;
+&lt;p&gt;Label cardinality is now a reviewed decision, in the same way an index is a
+reviewed decision. If you want a dimension on a metric, that is fine, but
+somebody has to say they understand what it does to the series count.&lt;/p&gt;
+&lt;p&gt;Series counts are a first-class alert. We watch the total, and we watch the
+per-metric breakdown, and the breakdown is the one that tells you where the
+problem is. A global series count alarm tells you that you have a problem
+approximately four hours after the invoice.&lt;/p&gt;
+&lt;p&gt;And we kept the data we could not index. Per-user metrics are often a
+signals problem, not a metrics problem, and putting them in the right place
+cost us nothing and removed twelve million series from the hot path.&lt;/p&gt;
+&lt;p&gt;The general lesson: metrics are a data model with a cardinality budget, and
+like every budget it is invisible until it is exhausted. The bill is the
+late warning, not the early one.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://prometheus.io/docs/practices/naming/&quot;&gt;Naming&lt;/a&gt; — the warning about unbounded label values, and why &lt;code&gt;user_id&lt;/code&gt; appears in the list of things not to do.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://grafana.com/docs/grafana/latest/alerting/examples/high-cardinality-alerts/&quot;&gt;High cardinality alerts&lt;/a&gt; — how to identify the offending series by query rather than by guess.&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>A Pipeline That Nobody Skips</title>
+        <published>2022-03-09T00:00:00+00:00</published>
+        <updated>2022-03-09T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/a-pipeline-that-nobody-skips/"/>
+        <id>https://tecnoter.io/posts/a-pipeline-that-nobody-skips/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/a-pipeline-that-nobody-skips/">&lt;p&gt;Every team I have worked with that skips CI has a good reason and the reason
+is always reasonable. The test suite takes forty minutes. The integration
+environment is down. The deploy needs a credential nobody has. Release is
+under time pressure and the change is small.&lt;/p&gt;
+&lt;p&gt;All of those are true. The question is what you did about them, and most
+teams respond by adding a way around the gate rather than by making the gate
+worth using.&lt;/p&gt;
+&lt;p&gt;We ended up with three rules that have held for years.&lt;/p&gt;
+&lt;p&gt;The first: the fast path is the safe path. Whatever you do to make the
+fifteen-second check pass has to be the same thing you do to make the
+forty-minute check pass. If merging to main is quick and merging to
+production is slow and scary, people will ship from main and you have built
+a second, unofficial release process. We got the path to production down to
+about the same duration as the path to main, and the skipping largely
+stopped without anyone being told to stop.&lt;/p&gt;
+&lt;p&gt;The second: a skipped gate is a bug with a deadline. Not a discussion. The
+bypass flag gets an issue, an owner, and an expiry. Most bypasses turn out
+to be a missing test double, a flaky dependency, or a credential that should
+have been federated. None of those need to keep happening.&lt;/p&gt;
+&lt;p&gt;The third: we do not gate on things a human will approve anyway. A four-eye
+review on a changelog is a queue. If the gate is about machine-checkable
+correctness, automate it completely. If it is about judgement, do it
+informally and quickly.&lt;/p&gt;
+&lt;p&gt;None of this is about trust. It is about the observation that a process
+people work around is not a process, it is a performance, and its only
+function is to make people feel that something was controlled.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://docs.github.com/en/actions/concepts/security/openid-connect&quot;&gt;GitHub Actions: OpenID Connect&lt;/a&gt; — removing long-lived credentials from CI, which is the most common reason a gate gets bypassed for lack of a key.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-cloud-providers&quot;&gt;GitHub Actions: OIDC in cloud providers&lt;/a&gt; — the worked examples for AWS, Azure, and GCP.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://www.cncf.io/reports/state-of-cloud-native-development-q1-2026/&quot;&gt;CNCF State of Cloud Native Development&lt;/a&gt; — the adoption data behind treating pipeline design as a platform problem rather than a local one.&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>Cardinality Is a Design Decision</title>
+        <published>2022-02-08T00:00:00+00:00</published>
+        <updated>2022-02-08T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/cardinality-is-a-design-decision/"/>
+        <id>https://tecnoter.io/posts/cardinality-is-a-design-decision/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/cardinality-is-a-design-decision/">&lt;p&gt;Every high-cardinality incident I have worked through has the same origin
+story: someone needed a dimension, added a label, and the system got slower
+or more expensive over a period of weeks that nobody connected to the commit.&lt;/p&gt;
+&lt;p&gt;The reason labels are dangerous is not that they are expensive per se. It is
+that the natural intuition about them is inverted. In a database, adding a
+column is nearly free and you add columns freely. In a metrics system, adding
+a label multiplies the number of time series by the number of distinct values
+of that label, across every series that carries it. It is not a column. It is
+a cross product.&lt;/p&gt;
+&lt;p&gt;So the review question for any new label is not &quot;is this useful&quot; but &quot;how
+many distinct values will this have, and what is the product when it is
+combined with the labels already on the metric&quot;. That is a conversation
+about a number, and it is the only kind that goes well, because both sides of
+it are arguing about something measurable.&lt;/p&gt;
+&lt;p&gt;The design habit I have ended up with: labels describe the shape of the
+metric, and high-cardinality or unbounded values belong somewhere else.
+Service, environment, and method are labels. User, request, build hash, and
+anything drawn from a path or an ID are not.&lt;/p&gt;
+&lt;p&gt;The interesting cases are the ones where you genuinely need the dimension.
+Per-tenant metrics, per-endpoint metrics with unbounded path segments. The
+answer there is not &quot;do not do it&quot;, it is to put it in the right system.
+Traces handle per-request identity naturally. Logs handle high-cardinality
+fields naturally. A metrics system is built for aggregation, and per-request
+data in it is a category error that happens to be affordable until it is not.&lt;/p&gt;
+&lt;p&gt;The operational part is less interesting and more important. Cardinality
+limits that reject writes silently are worse than no limit, because your
+service is now lossy and nothing says so. And a per-metric series count,
+alarmed on a breakdown rather than a total, is what turns this from a
+quarterly surprise into a review conversation.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://prometheus.io/docs/practices/naming/&quot;&gt;Naming&lt;/a&gt; — the official best practices page, which warns about exactly this: every unique label combination is a new time series.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://grafana.com/docs/grafana/latest/alerting/examples/high-cardinality-alerts/&quot;&gt;High cardinality alerts&lt;/a&gt; — PromQL queries to find the offending metric, which is more useful than a theory about where it is.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://grafana.com/docs/mimir/latest/&quot;&gt;Grafana Mimir documentation&lt;/a&gt; — for when you are federating or running multi-tenant rather than a single Prometheus.&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>Tracing One Slow Request All the Way Down</title>
+        <published>2021-11-03T00:00:00+00:00</published>
+        <updated>2021-11-03T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/tracing-one-slow-request-all-the-way-down/"/>
+        <id>https://tecnoter.io/posts/tracing-one-slow-request-all-the-way-down/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/tracing-one-slow-request-all-the-way-down/">&lt;p&gt;An endpoint was slow, p99 in particular, and the interesting part was that
+the median was fine. Two hundred milliseconds for some requests, four seconds
+for a few percent, and the load balancer was fine, the database was fine,
+and the CPU was not saturated.&lt;/p&gt;
+&lt;p&gt;I had a trace from one of the slow requests, which is the thing that made
+this tractable. Spans, properly nested, from the ingress to the query. Four
+seconds total, and the spans accounted for about four hundred milliseconds of
+actual work.&lt;/p&gt;
+&lt;p&gt;The missing three and a half seconds was not a span. That is the part I had to
+relearn: absence of evidence in a trace is not evidence of absence, and the
+most expensive thing a system does is usually the thing it did not record.
+Most often that is a wait, and often the wait is a lock or a connection
+acquisition that no instrumentation covers because it happens inside a pool.&lt;/p&gt;
+&lt;p&gt;The evidence was in a different signal. Client-side timing showed the gap
+before the first span started, which meant the time was spent before the
+application had done anything at all. That moved the question to connection
+setup, and connection setup is where a pool exhaustion, a DNS delay, and a
+TLS handshake cost all look identical from the outside.&lt;/p&gt;
+&lt;p&gt;It was the pool. Under concurrency, connections were being created faster
+than they were returned, and the pool was doing the creating. Our own
+instrumentation, written into the handler, could not see it, because the
+handler had not been reached.&lt;/p&gt;
+&lt;p&gt;The change was to instrument the acquisition, not the work. Pool wait time,
+pool saturation, connection lifetime. And separately to notice that the
+default pool size was derived from a database setting nobody had revisited,
+so both ends of the problem were inheriting numbers from a config written
+years earlier by someone optimising for a different system.&lt;/p&gt;
+&lt;p&gt;I think the general lesson is that tracing is excellent at showing you where
+the work is and structurally blind to where the waiting is, and that waiting
+is where the tail lives. If your p99 is unexplained by your traces, the
+explanation is nearly always a queue you did not instrument.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://opentelemetry.io/docs/concepts/sampling/&quot;&gt;OpenTelemetry: sampling&lt;/a&gt; — the sampling model, and what a trace you can see is worth depending on your rate.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://sre.google/workbook/implementing-slos/&quot;&gt;Implementing SLOs&lt;/a&gt; — the SRE Workbook chapter on defining the objective that makes a p99 worth chasing.&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>Terraform State Is the Part That Lies</title>
+        <published>2021-10-05T00:00:00+00:00</published>
+        <updated>2021-10-05T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/terraform-state-is-the-part-that-lies/"/>
+        <id>https://tecnoter.io/posts/terraform-state-is-the-part-that-lies/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/terraform-state-is-the-part-that-lies/">&lt;p&gt;Terraform is only as honest as what it knows, and what it knows lives in the
+state file. A plan is a story about reality, told by something that was last
+updated whenever somebody last ran a command.&lt;/p&gt;
+&lt;p&gt;I have watched a plan destroy a subnet. Not because of a bug, but because
+the resource had been created outside Terraform, the state never learned
+about it, and the plan concluded it did not exist. Everything downstream was
+correct. The input was fiction.&lt;/p&gt;
+&lt;p&gt;This is the failure mode people miss when they are new to the tool, because
+&lt;code&gt;plan&lt;/code&gt; and &lt;code&gt;apply&lt;/code&gt; are safe-sounding words. The safe-sounding words are the
+ones that describe a diff between a file and a database. The file is right.
+The database may not be.&lt;/p&gt;
+&lt;p&gt;What I now insist on, before anyone touches a state file:&lt;/p&gt;
+&lt;p&gt;The state is in remote storage, versioned, and locked. Local state is a
+single-machine toy that becomes a production problem without announcing it.&lt;/p&gt;
+&lt;p&gt;Every apply is reviewed as a plan, in CI, by a human, on a branch. Not on my
+laptop where I can see the output more comfortably.&lt;/p&gt;
+&lt;p&gt;Imports and moves are used rather than hand-editing. Both exist for exactly
+this, and hand-editing a state file is how you get a plan that looks fine
+and is not.&lt;/p&gt;
+&lt;p&gt;And when something is created outside the tool, it gets imported the same
+day. The gap between &quot;I made this in the console&quot; and &quot;Terraform knows about
+this&quot; is where incidents are born.&lt;/p&gt;
+&lt;p&gt;The plan is a statement of intent, not a report of fact. Treating it as a
+report is how a weekend disappears.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://developer.hashicorp.com/terraform/language/state&quot;&gt;State&lt;/a&gt; — what the state file is for, and why it is a database rather than a cache.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://developer.hashicorp.com/terraform/language/state/locking&quot;&gt;State locking&lt;/a&gt; — concurrent applies, and the recovery path when one dies mid-run.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://developer.hashicorp.com/terraform/language/import&quot;&gt;Import&lt;/a&gt; and the &lt;a rel=&quot;external&quot; href=&quot;https://developer.hashicorp.com/terraform/language/block/moved&quot;&gt;&lt;code&gt;moved&lt;/code&gt; block&lt;/a&gt; — the supported way to reshape state rather than editing it.&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>Idempotence Is a Design Constraint, Not a Feature</title>
+        <published>2021-02-08T00:00:00+00:00</published>
+        <updated>2021-02-08T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/idempotence-is-a-design-constraint/"/>
+        <id>https://tecnoter.io/posts/idempotence-is-a-design-constraint/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/idempotence-is-a-design-constraint/">&lt;p&gt;The first playbook I wrote for a new role would run cleanly against a fresh
+host. On the second run it would also pass. On the third, it changed
+something, and I spent an afternoon working out what.&lt;/p&gt;
+&lt;p&gt;The answer was an apt source list I had appended rather than declared, and a
+cron file I was writing with a template that included a date. Both were
+obvious in hindsight. Neither was visible as a bug, because the playbook did
+not fail. It succeeded in making the system slightly different from how it
+found it, every single time.&lt;/p&gt;
+&lt;p&gt;That is the part I have watched people get wrong. Idempotence is not a
+feature you add. It is a constraint you design under, and it changes what the
+role is allowed to look like. If a task cannot be expressed as &quot;make it so&quot;,
+you are not writing a configuration management task, and you should not be
+relying on the tool to hide that from you.&lt;/p&gt;
+&lt;p&gt;The practical rules I use now:&lt;/p&gt;
+&lt;p&gt;State is declared, not appended. Full file content, not a line. State is
+managed in one place, and it is versioned.&lt;/p&gt;
+&lt;p&gt;Anything that genuinely cannot be idempotent is a one-time migration, and it
+belongs in a directory named for that, with a guard, and with a date in the
+name. You are not writing a role at that point. You are writing a piece of
+history, and history should be boring.&lt;/p&gt;
+&lt;p&gt;And run the play twice in CI, against a real host, and diff. It is the
+cheapest test in the repository and it catches the entire class.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_intro.html#desired-state-and-idempotency&quot;&gt;Desired state and idempotency&lt;/a&gt; — the official statement of the principle.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_checkmode.html&quot;&gt;Check mode and diff mode&lt;/a&gt; — running without changing anything, which is the test this post is describing.&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>The DNS Lookup That Took Eleven Seconds</title>
+        <published>2020-09-03T00:00:00+00:00</published>
+        <updated>2020-09-03T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/the-dns-lookup-that-took-eleven-seconds/"/>
+        <id>https://tecnoter.io/posts/the-dns-lookup-that-took-eleven-seconds/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/the-dns-lookup-that-took-eleven-seconds/">&lt;p&gt;The service was fine. The database was fine. The page took eleven seconds to
+load and everyone assumed the database.&lt;/p&gt;
+&lt;p&gt;It was a DNS lookup. Specifically, a resolver timeout against a server that
+no longer existed, configured in a resolv.conf that nobody had looked at in
+four years. The retry took two seconds, the second lookup took four, and the
+answer nobody was waiting for came from the third.&lt;/p&gt;
+&lt;p&gt;The interesting part is not that DNS can be slow. It is that our monitoring
+did not see it. We had dashboards for latency, error rate, and CPU, and every
+one of them was green for the entire incident. The application was, by every
+metric we had chosen to measure, healthy. It was just slow, in a way that
+only showed up as a timeout in a place we were not looking.&lt;/p&gt;
+&lt;p&gt;Three things changed after that.&lt;/p&gt;
+&lt;p&gt;We added the resolution time itself as a metric, because it is a dependency
+and it is a timeout waiting to happen. We started asserting that every
+configured nameserver answers, in CI, which is a test and not a dashboard.
+And we gave the resolver a shorter timeout than the application, so the
+application failed fast and the retry budget belonged to the code rather than
+to the network.&lt;/p&gt;
+&lt;p&gt;The general shape: a timeout is a design decision, and the default is
+usually inherited from whoever wrote the config file. Defaults that nobody
+chose are still decisions you have to own.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://www.freedesktop.org/software/systemd/man/latest/systemd-resolved.service.html&quot;&gt;systemd-resolved.service(8)&lt;/a&gt; — the stub resolver on 127.0.0.53, and the split-DNS setup this post ended up using.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://man7.org/linux/man-pages/man5/systemd.unit.5.html&quot;&gt;systemd.unit(5)&lt;/a&gt; — the dependency and ordering directives involved when the resolver and the service have to be sequenced correctly.&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>The Systemd Unit That Deadlocked Itself</title>
+        <published>2020-05-19T00:00:00+00:00</published>
+        <updated>2020-05-19T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/the-systemd-unit-that-deadlocked-itself/"/>
+        <id>https://tecnoter.io/posts/the-systemd-unit-that-deadlocked-itself/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/the-systemd-unit-that-deadlocked-itself/">&lt;p&gt;A service that would not start, only on one host, only after a reboot, and
+only roughly one time in four. The logs were unhelpful because systemd was
+cancelling a transaction and the cancellation reason was in a status line
+nobody was reading.&lt;/p&gt;
+&lt;p&gt;The cause was my own unit file, and it was a mistake I have seen several
+times since. I had an ordering dependency, After= on a mount unit, and the
+mount unit in turn required the service. Circular. systemd does not always
+detect this at load time, and what it does when it hits one at runtime is
+start some things, cancel the transaction, and leave a partial system that
+looks almost right.&lt;/p&gt;
+&lt;p&gt;The debugging that found it was not reading the unit file. It was asking
+systemd what it thought had happened: the transaction state, and the job list,
+which together tell you what was cancelled and by whom. People go straight to
+the application logs because the application logs exist. The supervisor knows
+why it did not run the thing, and that is a different and usually more
+specific answer.&lt;/p&gt;
+&lt;p&gt;The fix was to remove the ordering I did not need. I had assumed the service
+needed the mount to be up because it reads a file from it, which is true, and
+which is not a reason for an ordering dependency, because the dependency I
+needed was &quot;the service needs the file&quot;, not &quot;the service needs the mount
+daemon&quot;. The correct expression is a RequiresMountsFor on the path, which
+does not order the mount unit against the service globally, and therefore
+cannot deadlock with anything.&lt;/p&gt;
+&lt;p&gt;The lesson I took: ordering dependencies in systemd are global and blunt, and
+almost every case that needs one is really a case of needing a path. A
+RequiresMountsFor, an After on a network target, a BindsTo on a unit that
+genuinely represents the resource. If you cannot say what the dependency is
+for, it is probably decorative and it will eventually cost you a boot.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://man7.org/linux/man-pages/man5/systemd.unit.5.html&quot;&gt;systemd.unit(5)&lt;/a&gt; — &lt;code&gt;RequiresMountsFor=&lt;/code&gt;, and the full set of ordering directives. The man page is still the best documentation systemd has.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://www.freedesktop.org/software/systemd/man/systemd.unit.html&quot;&gt;systemd.unit(5) on freedesktop.org&lt;/a&gt; — the upstream source of the above. Rate limits aggressively, but it is canonical.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://www.kernel.org/doc/html/latest/admin-guide/cgroup-v2.html&quot;&gt;Control Group v2&lt;/a&gt; — useful reading on the resource side of what systemd is trying to manage.&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>Drift Is Not a Bug, It Is a Symptom</title>
+        <published>2019-11-14T00:00:00+00:00</published>
+        <updated>2019-11-14T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/drift-is-not-a-bug-it-is-a-symptom/"/>
+        <id>https://tecnoter.io/posts/drift-is-not-a-bug-it-is-a-symptom/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/drift-is-not-a-bug-it-is-a-symptom/">&lt;p&gt;Somebody changed something in production. It was not in version control, it
+was not in a ticket, and nobody remembers who. The change was correct, which
+is what makes it interesting.&lt;/p&gt;
+&lt;p&gt;This happens constantly and it is not primarily a discipline problem. It is a
+feedback problem. When the only way to make a change quickly is outside the
+tool, people use the tool that is not the tool, and the tool becomes a
+historical record of interventions rather than a description of the system.&lt;/p&gt;
+&lt;p&gt;I used to treat drift as a failure of discipline. Now I treat it as a signal
+about the tooling. If drift keeps happening in one place, the tooling is
+too slow, too brittle, or too dangerous to use for that particular change.
+The person who edited the console at 2 a.m. during an incident was making a
+rational decision about a system that was failing them.&lt;/p&gt;
+&lt;p&gt;So the first question is not &quot;who did this&quot; but &quot;what did we make so
+unpleasant that this was easier&quot;. Sometimes the answer is that the change
+needed a five-minute review cycle and it needed ninety seconds. Sometimes it
+is that the value lived in a file nobody could regenerate. Sometimes the
+person simply did not know the system was managed, which is also a tooling
+problem, of communication rather than code.&lt;/p&gt;
+&lt;p&gt;The fix is not detection. Detection is what everyone reaches for first, and
+it works, and it makes people slightly defensive, because a drift report
+tells you something is wrong without telling you what. The fix is to remove
+the reason.&lt;/p&gt;
+&lt;p&gt;Once the fix is in, detection still earns its place. Not to catch people.
+To catch the tool being wrong, which will happen, and which is the case you
+actually want to know about.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_intro.html#desired-state-and-idempotency&quot;&gt;Ansible: desired state and idempotency&lt;/a&gt; — the model this post assumes, and the reason drift is theoretically impossible.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://developer.hashicorp.com/packer/docs&quot;&gt;Packer documentation&lt;/a&gt; — building images as a pipeline artefact, which removes the class of drift that has no configuration file at all.&lt;/li&gt;
+&lt;/ul&gt;
+</content>
+        
+    </entry>
+    <entry xml:lang="en">
+        <title>Why I Still Use a Text Editor on a Server</title>
+        <published>2019-03-12T00:00:00+00:00</published>
+        <updated>2019-03-12T00:00:00+00:00</updated>
+        
+        <author>
+          <name>Unknown</name>
+        </author>
+        
+        <link rel="alternate" type="text/html" href="https://tecnoter.io/posts/why-i-still-use-a-text-editor-on-a-server/"/>
+        <id>https://tecnoter.io/posts/why-i-still-use-a-text-editor-on-a-server/</id>
+        
+        <content type="html" xml:base="https://tecnoter.io/posts/why-i-still-use-a-text-editor-on-a-server/">&lt;p&gt;A colleague asked why I was editing a file over SSH instead of using a
+configuration management tool. The honest answer was that the file was going
+to be gone in four months and I did not yet know what the system was.&lt;/p&gt;
+&lt;p&gt;That is the whole of it. Configuration management is for systems whose shape
+you have settled on. A machine you are still discovering is a machine you
+still need to look at, and the fastest way to look at a thing is to read it.&lt;/p&gt;
+&lt;p&gt;The tools are not wrong. They are answers to a question I could not yet ask
+properly, and reaching for one early tends to produce a module with three
+parameters and no owner.&lt;/p&gt;
+&lt;p&gt;What changed my habit was not maturity, it was being wrong twice with a
+hand-edited file on a system I thought I understood. The edit was right. The
+assumption underneath it was not, and nothing in a text editor was going to
+tell me so.&lt;/p&gt;
+&lt;p&gt;The rule I settled on: hand-edit while you are still learning the system.
+Everything after that goes in version control, including the hand-edits,
+with a comment saying what changed and why. The comment is the part that
+matters. Without it you have automation nobody can maintain.&lt;/p&gt;
+&lt;h2 id=&quot;references&quot;&gt;References&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_intro.html#desired-state-and-idempotency&quot;&gt;Ansible: desired state and idempotency&lt;/a&gt; — the model you move to once the system shape is settled.&lt;/li&gt;
+&lt;li&gt;&lt;a rel=&quot;external&quot; href=&quot;https://docs.ansible.com/ansible/latest/playbook_guide/playbooks_checkmode.html&quot;&gt;Ansible: check mode and diff mode&lt;/a&gt; — how to make the transition reversible, by seeing the diff before applying it.&lt;/li&gt;
+&lt;/ul&gt;
+</content>
         
     </entry>
 </feed>

@@ -8,8 +8,8 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
   readonly memory: WebAssembly.Memory;
   readonly process_input: (a: any, b: number, c: number) => any;
-  readonly wasm_bindgen_6a9e46261f8ca1c4___convert__closures_____invoke___wasm_bindgen_6a9e46261f8ca1c4___JsValue_____: (a: number, b: number, c: any) => void;
-  readonly wasm_bindgen_6a9e46261f8ca1c4___closure__destroy___dyn_core_608f92abc48d28da___ops__function__FnMut__wasm_bindgen_6a9e46261f8ca1c4___JsValue____Output_______: (a: number, b: number) => void;
+  readonly wasm_bindgen_815f73d1481e08de___convert__closures_____invoke___wasm_bindgen_815f73d1481e08de___JsValue_____: (a: number, b: number, c: any) => void;
+  readonly wasm_bindgen_815f73d1481e08de___closure__destroy___dyn_core_37adf5fa73ae8b92___ops__function__FnMut__wasm_bindgen_815f73d1481e08de___JsValue____Output_______: (a: number, b: number) => void;
   readonly __wbindgen_malloc: (a: number, b: number) => number;
   readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
   readonly __wbindgen_exn_store: (a: number) => void;
